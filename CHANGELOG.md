@@ -7,6 +7,16 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- A one-click launcher for Windows (stage 7): `launcher\windows\install-shortcuts.cmd`
+  puts a ZuesScan icon on the Desktop and in the Start menu (with Stop ZuesScan), no admin
+  rights. The icon starts Docker Desktop if it is not running (or offers its download page
+  when it is not installed), runs `docker compose up -d --build` (a released image with
+  `ZUES_IMAGE`), waits for `/healthz`, makes the first admin token on a fresh volume -
+  named after the Windows user, accents dropped - and shows it once in a window with a
+  Copy button, then opens the dashboard. Stop ZuesScan = `docker compose stop`: data is
+  kept. A new logo (`launcher/logo.svg`), drawn into `zues.ico` by a headless Chrome or
+  Edge (`launcher/build_icon.py`, no image library). Tests feed the launcher the CLI's
+  real `zues user` output.
 - Skills for AI agents (G26): four workflows on top of the MCP tools - `zues-scan` (ask
   for a scan by target name and follow the job), `zues-triage` (what to fix first, from
   priority, evidence and history), `zues-verify-fix` (claim a fix, verify it with a scan:

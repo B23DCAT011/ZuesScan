@@ -306,12 +306,13 @@ Mục tiêu: người cài không phải gõ lệnh `docker compose` — bấm i
 Nessus (một dịch vụ chạy nền + shortcut mở `https://localhost:8834`). Ghi lại 2026-11-25, chưa
 làm.
 
-- [ ] `feat/launcher` — **Mức 1 (làm trước):** icon ZuesScan trên Desktop / Start menu:
+- [x] `feat/launcher` — **Mức 1 (làm trước):** icon ZuesScan trên Desktop / Start menu:
       kiểm Docker Desktop (chưa bật thì bật và chờ; chưa cài thì hướng dẫn + link tải thay vì
       lỗi khó hiểu) → `docker compose up -d` → chờ dịch vụ sẵn sàng → mở trình duyệt vào
       dashboard. Lần đầu tự tạo admin và hiện token trong một cửa sổ để chép. Kèm icon
-      "Stop ZuesScan", file `.ico` logo riêng, script cài shortcut. Cần quyết định trước: logo
-      (có sẵn hay vẽ mới); chỉ Windows hay cả Linux (`.desktop`) và macOS.
+      "Stop ZuesScan", file `.ico` logo riêng, script cài shortcut. ✅ 2026-11-30, **chỉ
+      Windows** (chủ dự án chọn): `launcher/windows/`, logo vẽ mới `launcher/logo.svg`.
+      Còn: Linux (`.desktop`) và macOS.
 - [ ] `feat/tray` — **Mức 2 (tuỳ chọn):** icon ở khay hệ thống: trạng thái đang chạy / đang
       quét / đã dừng; menu Mở dashboard / Start / Stop / Xem log.
 - Không làm **bộ cài `.exe` không cần Docker**: giấy phép miễn phí của Npcap (nmap trên

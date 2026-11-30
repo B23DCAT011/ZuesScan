@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- ZuesScan: a lightning bolt over a radar. Source of launcher/windows/zues.ico
+       (python launcher/build_icon.py). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16263f"/>
+      <stop offset="1" stop-color="#0b1424"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe07a"/>
+      <stop offset="1" stop-color="#ffb020"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <!-- radar: two rings and a sweep -->
+  <circle cx="128" cy="132" r="86" fill="none" stroke="#2bb3e8" stroke-width="10" opacity="0.55"/>
+  <circle cx="128" cy="132" r="50" fill="none" stroke="#2bb3e8" stroke-width="8" opacity="0.35"/>
+  <path d="M128 132 L128 46 A86 86 0 0 1 206 96 Z" fill="#2bb3e8" opacity="0.22"/>
+  <!-- the bolt -->
+  <path d="M152 28 L76 144 H120 L100 230 L184 104 H138 L164 28 Z"
+        fill="url(#bolt)" stroke="#0b1424" stroke-width="7" stroke-linejoin="round"/>
+</svg>
