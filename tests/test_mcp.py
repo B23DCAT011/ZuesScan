@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -314,3 +315,54 @@ def test_an_agent_asks_what_changed(svc: Service_) -> None:
     assert "untrusted data" in diff["note"]
     error, text = call(svc.api(VIEWER), "compare_runs", {"run_id": 1})
     assert error and "no earlier run" in text
+
+
+# --- how to work with the tools: the skills, as prompts ------------------------------------------
+
+
+def prompts(api: Api, name: str | None = None, request: str | None = None) -> Any:
+    out: dict[str, Any] = {}
+
+    async def main() -> None:
+        async with Client(build(api)) as client:
+            out["list"] = (await client.list_prompts()).prompts
+            if name is not None:
+                args = {} if request is None else {"request": request}
+                out["got"] = await client.get_prompt(name, args)
+
+    anyio.run(main)
+    return out
+
+
+def test_every_skill_is_a_prompt(svc: Service_) -> None:
+    from zues_scan import agent_skills
+
+    skills = {s.name: s for s in agent_skills.available()}
+    offered = {p.name: p for p in prompts(svc.api(VIEWER))["list"]}
+    assert set(offered) == set(skills)
+    for name, prompt in offered.items():
+        assert prompt.description == skills[name].description
+        assert [(a.name, a.required) for a in prompt.arguments or []] == [("request", False)]
+
+    got = prompts(svc.api(VIEWER), "zues-triage", "what do I fix first on lab?")["got"]
+    text = got.messages[0].content.text
+    assert got.messages[0].role == "user"
+    assert text.startswith(skills["zues-triage"].body)
+    assert text.rstrip().endswith("The user's request: what do I fix first on lab?")
+    plain = prompts(svc.api(VIEWER), "zues-scan")["got"].messages[0].content.text
+    assert plain == skills["zues-scan"].body
+
+
+def test_the_skills_name_only_tools_that_exist(svc: Service_) -> None:
+    from zues_scan import agent_skills
+
+    offered = set(tools(svc.api(VIEWER)))
+    called: set[str] = set()
+    for skill in agent_skills.available():
+        # `get_job(job_id)` and **`whoami`**: how a skill names a tool to call.
+        named = set(re.findall(r"`([a-z_]+)\(", skill.body))
+        named |= set(re.findall(r"\*\*`([a-z_]+)`", skill.body))
+        assert named <= offered, f"{skill.name}: {sorted(named - offered)}"
+        called |= named
+    # Between them, the skills use every tool the server offers.
+    assert called == offered

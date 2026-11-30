@@ -7,6 +7,15 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- Skills for AI agents (G26): four workflows on top of the MCP tools - `zues-scan` (ask
+  for a scan by target name and follow the job), `zues-triage` (what to fix first, from
+  priority, evidence and history), `zues-verify-fix` (claim a fix, verify it with a scan:
+  fixed or fake fix) and `zues-changes` (what changed between runs, audit chain). One
+  source, `zues_scan/skills/<name>/SKILL.md`, two ways out: `zues skills --install [DIR]`
+  copies them as Agent Skills (default `~/.claude/skills`; a skill that differs is kept
+  unless `--force`), and `zues mcp` serves each one as an MCP prompt of the same name with
+  an optional `request` argument. Tests check that every tool a skill names exists and
+  that every tool is used by a skill.
 - dnsx looks one level deeper (G27): after the first pass, the wordlist is tried again under
   up to 10 of the names found directly under the domain (`api.dev.example.com` from
   `dev.example.com`), with two random names under each to recognise a wildcard there.

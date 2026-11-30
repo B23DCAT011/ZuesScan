@@ -441,6 +441,36 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_skills(args: argparse.Namespace) -> int:
+    """Skills for AI agents that use `zues mcp`: list them, or install them."""
+    from zues_scan import agent_skills
+
+    try:
+        skills = agent_skills.available()
+        if args.install is None:
+            for skill in skills:
+                print(f"{skill.name:<18} {skill.description}")
+            print(
+                "\nInstall for Claude Code: zues skills --install   "
+                "(also served by `zues mcp` as MCP prompts)"
+            )
+            return 0
+        dest = Path(args.install).expanduser() if args.install else agent_skills.DEFAULT_DIR
+        done = agent_skills.install(dest, force=args.force)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    for item in done:
+        print(f"{item.action:<9} {item.path}")
+    kept = [item.name for item in done if item.action == "kept"]
+    if kept:
+        print(
+            f"kept {len(kept)} that differ (an older version, or edited): --force replaces them",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def _cmd_tools(args: argparse.Namespace) -> int:
     """nuclei, subfinder and the nuclei templates, installed by ZuesScan itself."""
     root = Path(args.root) if args.root else tools.default_root()
@@ -1478,6 +1508,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--url", help="the ZuesScan service (default: $ZUES_URL, else http://127.0.0.1:8000)"
     )
     mcp_cmd.set_defaults(func=_cmd_mcp)
+
+    skills_cmd = sub.add_parser(
+        "skills", help="skills that guide AI agents using `zues mcp` (list or install)"
+    )
+    skills_cmd.add_argument(
+        "--install",
+        nargs="?",
+        const="",
+        metavar="DIR",
+        help="copy them to DIR/<name>/SKILL.md (default: ~/.claude/skills)",
+    )
+    skills_cmd.add_argument(
+        "--force", action="store_true", help="replace installed skills that differ"
+    )
+    skills_cmd.set_defaults(func=_cmd_skills)
 
     tools_cmd = sub.add_parser(
         "tools", help="install nuclei, subfinder and nuclei templates (pinned, no admin)"

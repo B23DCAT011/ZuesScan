@@ -1089,7 +1089,8 @@ ZuesScan đang chạy (`zues web`), nên dùng đúng token, vai trò và audit 
 
 ```bash
 pip install 'zues-scan[mcp]'                        # trên máy chạy agent
-zues token --name claude-agent --role operator # trên máy dịch vụ; dán khối [[tokens]] vào service.toml
+zues token --name claude-agent --role scanner  # trên máy dịch vụ; dán khối [[tokens]] vào service.toml
+                                               # (operator nếu agent cần ghi "đã sửa" / mở lại finding)
 claude mcp add --env ZUES_URL=http://127.0.0.1:8000 --env ZUES_TOKEN=<token> \
   --transport stdio zues -- zues mcp       # Claude Code (phạm vi local: token không vào repo)
 ```
@@ -1133,6 +1134,38 @@ trên lab):
   chờ / đang quét thì yêu cầu thứ hai bị từ chối (agent được bảo theo dõi job đang có).
 - Mỗi hành động vào audit trail dưới **tên của token** (vd `claude-agent`): nên cấp cho mỗi agent
   một token riêng; thu hồi = xoá khỏi `service.toml`.
+
+### Skill: dạy AI làm việc với ZuesScan theo đúng quy trình
+
+Tool MCP cho AI biết **có thể làm gì**; skill cho nó biết **làm theo trình tự nào và an toàn ra
+sao**: xem vai trò và target trước khi xin quét, không xin lại khi bị 409/429, xếp finding theo
+bằng chứng, không tự nhận "đã sửa" thay người dùng... ZuesScan kèm sẵn 4 skill:
+
+| Skill | Dùng khi người dùng muốn | Tool chính |
+|---|---|---|
+| `zues-scan` | quét / quét lại một target, hỏi lần quét tới đâu rồi | `list_targets`, `request_scan`, `get_job`, `get_run` |
+| `zues-triage` | biết cái gì nguy hiểm, sửa gì trước, hỏi về một CVE | `list_findings`, `get_finding` |
+| `zues-verify-fix` | báo đã vá, hỏi bản vá có ăn không, hỏi về *fake fix* | `claim_fixed`, `request_scan`, `reopen_finding` |
+| `zues-changes` | biết điều gì đổi từ lần quét trước, báo cáo tuần | `list_runs`, `compare_runs`, `audit_status` |
+
+Một nguồn, hai đường tới AI:
+
+```bash
+zues skills                     # liệt kê
+zues skills --install           # chép vào ~/.claude/skills/<tên>/SKILL.md (Claude Code tự nạp)
+zues skills --install ./.claude/skills   # hoặc chỉ cho một dự án
+```
+
+- **Agent Skills (`SKILL.md`)** cho client đọc được skill (Claude Code, Claude Desktop...): AI
+  tự chọn skill theo mô tả của nó. Skill đã cài mà khác bản mới (bản cũ, hoặc bạn đã sửa) thì
+  được **giữ nguyên**; `--force` mới thay.
+- **MCP prompts**: `zues mcp` công bố mỗi skill thành một prompt cùng tên (tham số `request`
+  không bắt buộc: lời yêu cầu của người dùng), dùng được với mọi client MCP. Trong Claude Code
+  chúng hiện thành lệnh `/mcp__zues__zues-triage`...
+
+Skill không mở thêm quyền nào: mọi giới hạn vẫn nằm ở server (vai trò token, target, scope, xác
+nhận của người dùng, giới hạn quét, audit). Nguồn: `zues_scan/skills/<tên>/SKILL.md`, có test
+bảo đảm mỗi tool skill nhắc tới đều có thật và mọi tool đều được một skill dùng tới.
 
 ## Phát hành (người duy trì)
 

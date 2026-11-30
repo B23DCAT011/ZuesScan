@@ -58,7 +58,9 @@ To run it for real: `docker compose up -d --build`, then
 - **Built for AI agents, with a human in the loop.** `zues mcp` exposes the service over the
   Model Context Protocol. Every scan or decision an agent requests needs the user's
   confirmation through MCP elicitation, which the model cannot fill in itself. Scan data is
-  treated as untrusted input (prompt injection).
+  treated as untrusted input (prompt injection). Four bundled skills (`zues skills`) teach an
+  agent the workflows, from scanning and triage to verifying a fix and reporting changes. They
+  ship as Agent Skills files and as MCP prompts.
 
 ## Architecture
 

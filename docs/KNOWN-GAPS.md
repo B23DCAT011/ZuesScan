@@ -537,11 +537,17 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
       `ZUES_PLUGINS` để áp cùng chính sách.
 
 - [ ] **G26. AI agent qua MCP: giới hạn còn lại.** (từ `feat/mcp`)
-  - ✅ Đã có: `zues mcp` (stdio, client của web API), 12 tool; xếp hàng quét / ghi quyết định
+  - ✅ Đã có: `zues mcp` (stdio, client của web API), 13 tool; xếp hàng quét / ghi quyết định
     cần người xác nhận (elicitation, không phải tham số của tool); không có tool chấp nhận rủi ro;
     chỉ target đã cấu hình; dữ liệu quét được làm sạch và đánh dấu không tin cậy; audit dưới tên
     token. Đã thử bằng client MCP thật qua stdio trên lab (từ chối → không quét; đồng ý → run
     #5 ghi `operator = lab-admin`; `8.8.8.8` → từ chối, không hỏi ai).
+  - ✅ `feat/agent-skills`: tool chỉ nói *làm được gì*, nên agent tự đoán trình tự (xin quét lại
+    khi gặp 409, coi finding `tried` là báo nhầm...). Giờ có 4 skill: `zues-scan`, `zues-triage`,
+    `zues-verify-fix`, `zues-changes`, dạng Agent Skills (`zues skills --install`) và MCP prompt
+    cùng tên trong `zues mcp`. Kiểm: test + `zues web` thật với `zues mcp` qua stdio (client MCP
+    thật thấy 4 prompt, lấy prompt kèm lời yêu cầu tiếng Việt). Còn: skill là lời hướng dẫn, không
+    phải rào chắn: model có thể không theo, nên mọi giới hạn vẫn phải nằm ở server như trên.
   - Còn lại:
     - **Việc hỏi người dùng là của client.** Một client tự động trả lời "đồng ý" thì xác nhận
       chỉ còn là hình thức; lớp bảo vệ thật vẫn là vai trò của token, danh sách target, scope,
