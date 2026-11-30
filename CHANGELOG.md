@@ -177,6 +177,11 @@ section of a version as its release notes, so every tag needs one.
   expires.
 
 ### Fixed
+- The scheduler stops at once on `docker stop` (SIGTERM). In its container it is PID 1,
+  which gets no default action for a signal: Python ignored SIGTERM, so Docker waited
+  10 s and killed it (exit 137) in the middle of whatever it was doing - Stop ZuesScan
+  took 10 s longer than needed. Now the round in progress ends and it exits 0 (measured:
+  0.6 s); the wait between two rounds is cut short.
 - External tools no longer read ZuesScan's stdin. httpx reads stdin as more input when it
   is not a terminal: run from a script with a pipe left open (cron, CI, `... | while
   read`), its check waited until the time limit and returned nothing. Every call of
