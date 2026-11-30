@@ -22,6 +22,11 @@ On top of that, for agents:
 * **Scan data is data.** Titles, banners, product names and evidence come from the
   scanned machines and may be written to manipulate whoever reads them. They are
   stripped of control characters, cut to a bounded length, and the tools say so.
+
+The tools say *what* an agent can do; the skills say *how* to do a piece of work with them
+(scan and follow a job, triage, verify a fix, report changes). Each skill of
+`zues_scan/skills` is served as an MCP prompt of the same name: the same text that
+`zues skills --install` gives clients that load skills.
 """
 
 # No `from __future__ import annotations`: the SDK reads the tools' annotations at run
@@ -39,9 +44,9 @@ from mcp.server.elicitation import AcceptedElicitation, ElicitationResult
 from mcp.server.mcpserver import Elicit, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.resolve import Resolve
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from zues_scan import __version__
+from zues_scan import __version__, agent_skills
 
 URL_ENV = "ZUES_URL"
 TOKEN_ENV = "ZUES_TOKEN"
@@ -407,7 +412,25 @@ def build(api: Api) -> MCPServer:
         body = {"action": "reopen", "note": note}
         return dict(call(lambda: api.post(f"/findings/{int(finding_id)}/decision", body)))
 
+    # --- how to work with the tools: the skills, as prompts -----------------------------------
+
+    for skill in agent_skills.available():
+        server.prompt(name=skill.name, description=skill.description)(_prompt(skill))
+
     return server
+
+
+Request = Annotated[str, Field(description="What the user asked for, in their words (optional).")]
+
+
+def _prompt(skill: agent_skills.Skill) -> Callable[[str], str]:
+    def prompt(request: Request = "") -> str:
+        text = skill.body
+        if request.strip():
+            text += f"\n---\n\nThe user's request: {request.strip()}\n"
+        return text
+
+    return prompt
 
 
 def _confirmed(answer: ElicitationResult[Confirm], what: str) -> None:
