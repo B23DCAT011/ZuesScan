@@ -8,7 +8,10 @@ DNS apply inside the job too — and it is the worker Windows uses for real.
 from __future__ import annotations
 
 import logging
+import signal
 import sys
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -228,6 +231,49 @@ def test_a_failing_round_does_not_stop_the_scheduler(
     assert len(rounds) == 3
     assert naps == [60.0, 60.0]  # no nap after the last round
     assert "scheduler round failed" in caplog.text
+
+
+def test_stop_ends_the_loop_after_the_round_in_progress(
+    service: ServiceConfig, q: Queue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop = threading.Event()
+    rounds: list[int] = []
+
+    def tick(config: ServiceConfig, queue: Queue) -> list[str]:
+        rounds.append(1)
+        if len(rounds) == 2:
+            stop.set()  # as SIGTERM would, in the middle of the second round
+        return []
+
+    naps: list[float] = []
+    monkeypatch.setattr(scheduler, "tick", tick)
+    scheduler.run_forever(service, q, sleep=naps.append, stop=stop)
+
+    assert len(rounds) == 2  # the second round was finished, no third one began
+    assert naps == [60.0]  # and no nap after it
+
+
+def test_stop_cuts_the_wait_between_two_rounds_short(
+    service: ServiceConfig, q: Queue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(scheduler, "tick", lambda config, queue: [])
+    stop = threading.Event()
+    threading.Timer(0.2, stop.set).start()
+    started = time.monotonic()
+    scheduler.run_forever(service, q, interval=timedelta(minutes=10), stop=stop)
+    assert time.monotonic() - started < 5  # not ten minutes
+
+
+def test_sigterm_stops_the_scheduler() -> None:
+    # docker stop: SIGTERM, which PID 1 would otherwise ignore (killed 10 s later).
+    stop = threading.Event()
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        scheduler.stop_on_sigterm(stop)
+        signal.raise_signal(signal.SIGTERM)
+        assert stop.wait(5)
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 # --- the CLI -----------------------------------------------------------------------------------
