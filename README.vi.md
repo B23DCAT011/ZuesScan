@@ -37,6 +37,30 @@ Chạy thử toàn bộ trong 2 lệnh (cần Docker): `sh lab/up.sh` rồi `sh 
 
 ## Cài đặt trên một máy mới
 
+**Trên Windows, không gõ lệnh: icon ZuesScan.** Cần [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)
+(miễn phí cho cá nhân, học tập và công ty dưới 250 nhân viên và dưới 10 triệu USD doanh thu).
+Tải mã nguồn (git clone hoặc file zip), mở `launcher\windows` và bấm đúp
+**`install-shortcuts.cmd`**: có icon ZuesScan trên Desktop và trong Start menu (kèm *Stop
+ZuesScan*), không cần quyền admin. Bấm icon ZuesScan:
+
+1. chưa có Docker → hỏi có mở trang tải không; Docker chưa chạy → tự bật Docker Desktop và chờ;
+2. `docker compose up -d --build` (lần đầu build image: vài phút; sau đó vài giây; đặt
+   `ZUES_IMAGE` thì dùng image phát hành thay vì build);
+3. chờ dashboard trả lời `/healthz`;
+4. **lần đầu**: tạo token admin mang tên người dùng Windows (bỏ dấu: `Lưu Đức Anh` →
+   `luu-duc-anh`) và hiện nó **một lần** trong một cửa sổ có nút *Copy* — mất thì
+   `docker compose exec web zues user rotate <tên>`;
+5. mở http://127.0.0.1:8000.
+
+Mã nguồn không đổi thì bấm icon lần sau chỉ mất vài giây và không khởi động lại gì. Sau khi
+**cập nhật** mã nguồn (`git pull`), lần bấm kế tiếp build lại image và tạo lại các container:
+lần quét đang chạy (nếu có) bị ngắt, nên cập nhật khi không có lần quét nào đang chạy.
+*Stop ZuesScan* = `docker compose stop`: dừng dịch vụ, **giữ nguyên** dữ liệu. Gỡ icon:
+`install-shortcuts.cmd -Uninstall`. Icon chạy script bằng Windows PowerShell với
+`-ExecutionPolicy Bypass` cho riêng tiến trình đó (chính sách của máy không đổi). Logo:
+`launcher/logo.svg` → `launcher/windows/zues.ico` (`python launcher/build_icon.py`, vẽ bằng
+Chrome/Edge headless, không cần thư viện ảnh). Linux / macOS: dùng Cách 1.
+
 **Cách 1 — Docker, 3 lệnh** (có sẵn mọi thứ: nmap, nuclei, templates, subfinder, dnsx, naabu,
 httpx, ssh; không phải sửa file nào):
 

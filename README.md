@@ -34,6 +34,10 @@ On the lab, nuclei **confirms** CVE-2021-41773 (Apache path traversal, KEV → P
 OpenSSH, and Log4Shell through an out-of-band DNS callback to the lab's own interactsh server.
 CI runs this whole chain on every push.
 
+On Windows there is a one-click launcher: double-click `launcher\windows\install-shortcuts.cmd`
+once, then the ZuesScan icon starts Docker Desktop if needed, brings the service up, makes
+the first admin token (shown once, with a Copy button) and opens the dashboard.
+
 To run it for real: `docker compose up -d --build`, then
 `docker compose exec web zues user add me --role admin`, and configure scopes and targets in
 **Settings**. The CLI also works on its own (with nmap installed): `pip install .` then
