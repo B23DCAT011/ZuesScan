@@ -28,7 +28,8 @@ the old targets". Only the Redis URL and the queue's name need a restart.
 from __future__ import annotations
 
 import logging
-import time
+import signal
+import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -167,14 +168,19 @@ def run_forever(
     config: ServiceConfig,
     q: Queue,
     interval: timedelta = timedelta(minutes=1),
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], object] | None = None,
     rounds: int | None = None,
     reload: Callable[[], ServiceConfig] | None = None,
+    stop: threading.Event | None = None,
 ) -> None:
-    """Run rounds until stopped; with `reload`, each round reads the configuration anew."""
+    """Run rounds until `stop` is set (or `rounds` are done); with `reload`, each round
+    reads the configuration anew. A round that has begun is finished; the wait between
+    two rounds ends as soon as `stop` is set."""
+    stop = stop or threading.Event()
+    wait = sleep or stop.wait
     done = 0
     prune_every = max(1, round(PRUNE_INTERVAL / interval))  # rounds between two prunings
-    while rounds is None or done < rounds:
+    while (rounds is None or done < rounds) and not stop.is_set():
         try:
             current = _reloaded(config, reload)
             if current is not None:
@@ -186,8 +192,18 @@ def run_forever(
         except Exception:  # noqa: BLE001 - keep scheduling; the next round may succeed
             log.exception("scheduler round failed")
         done += 1
-        if rounds is None or done < rounds:
-            sleep(interval.total_seconds())
+        if (rounds is None or done < rounds) and not stop.is_set():
+            wait(interval.total_seconds())
+
+
+def stop_on_sigterm(stop: threading.Event) -> None:
+    """Set `stop` on SIGTERM, which `docker stop` sends.
+
+    In a container the scheduler is PID 1, and PID 1 gets no default action for a signal:
+    Python ignored SIGTERM, so `docker stop` waited 10 s and killed it (exit 137, in the
+    middle of whatever it was doing). Now the round in progress ends and it exits 0.
+    """
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
 
 # How often the scheduler deletes alerts older than `[notify] keep_days`.

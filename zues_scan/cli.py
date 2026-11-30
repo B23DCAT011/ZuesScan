@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import sys
+import threading
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1121,7 +1122,10 @@ def _cmd_scheduler(args: argparse.Namespace) -> int:
     from zues_scan.server.config import load_config
 
     path = config.path  # service.toml, or ENVIRONMENT: read the same way at every round
-    scheduler.run_forever(config, q, reload=lambda: load_config(path))
+    stop = threading.Event()
+    scheduler.stop_on_sigterm(stop)
+    scheduler.run_forever(config, q, reload=lambda: load_config(path), stop=stop)
+    print("scheduler stopped", file=sys.stderr)
     return 0
 
 
