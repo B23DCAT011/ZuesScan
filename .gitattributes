@@ -6,3 +6,8 @@
 
 # Third-party code copied in as-is (see its README): not ours, not in language stats
 zues_scan/report/vendor/** linguist-vendored
+
+# Windows launcher: cmd.exe wants CRLF; the icon is binary
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.ico binary
