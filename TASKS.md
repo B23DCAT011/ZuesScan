@@ -300,11 +300,11 @@ rồi độ tin cậy, rồi tiện dụng.
       theo từng tên. Thử thật dnsx + CoreDNS.
 
 
-## Giai đoạn 7 — Đóng gói cho người dùng (để sau)
+## Giai đoạn 7 — Đóng gói cho người dùng ✅
 
 Mục tiêu: người cài không phải gõ lệnh `docker compose` — bấm icon là vào dashboard, như
-Nessus (một dịch vụ chạy nền + shortcut mở `https://localhost:8834`). Ghi lại 2026-11-25, chưa
-làm.
+Nessus (một dịch vụ chạy nền + shortcut mở `https://localhost:8834`). Ghi lại 2026-11-25; xong
+2026-12-03 (Windows, Linux, macOS; tray trên Windows).
 
 - [x] `feat/launcher` — **Mức 1 (làm trước):** icon ZuesScan trên Desktop / Start menu:
       kiểm Docker Desktop (chưa bật thì bật và chờ; chưa cài thì hướng dẫn + link tải thay vì
@@ -317,8 +317,13 @@ làm.
       `.icns` vẽ từ cùng logo): `launcher/unix/` (POSIX sh), `sh launcher/unix/install.sh`.
       Thử thật trên Docker (busybox, volume trống → token một lần → lần sau không tạo lại →
       stop), cửa sổ zenity chụp trong Xvfb, `.app` kiểm trên Mac thật trong CI.
-- [ ] `feat/tray` — **Mức 2 (tuỳ chọn):** icon ở khay hệ thống: trạng thái đang chạy / đang
-      quét / đã dừng; menu Mở dashboard / Start / Stop / Xem log.
+- [x] `feat/tray` — **Mức 2 (tuỳ chọn):** icon ở khay hệ thống: trạng thái đang chạy / đang
+      quét / đã dừng; menu Mở dashboard / Start / Stop / Xem log. ✅ 2026-12-03 (Windows):
+      `launcher/windows/ZuesScan-Tray.ps1`, chấm màu theo trạng thái, thông báo khi quét
+      bắt đầu / xong, *Start with Windows*; launcher tự bật tray. "Đang quét" lấy từ lệnh mới
+      `zues jobs --active --json`. Sửa luôn icon `.ico`: cỡ nhỏ là bitmap (.NET đọc PNG nhỏ
+      thành nhiễu — cửa sổ token của `feat/launcher` bị lỗi này). Linux/macOS chưa có tray:
+      GNOME bỏ khay hệ thống, mỗi desktop một kiểu — làm khi có người dùng cần.
 - Không làm **bộ cài `.exe` không cần Docker**: giấy phép miễn phí của Npcap (nmap trên
   Windows cần) không cho đóng gói kèm; Landlock (sandbox plugin) chỉ có trên Linux; phải tự
   đóng gói Redis, nuclei, templates — nhiều việc mà kém an toàn hơn bản Docker.

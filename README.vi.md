@@ -50,7 +50,17 @@ ZuesScan*), không cần quyền admin. Bấm icon ZuesScan:
 4. **lần đầu**: tạo token admin mang tên người dùng Windows (bỏ dấu: `Lưu Đức Anh` →
    `luu-duc-anh`) và hiện nó **một lần** trong một cửa sổ có nút *Copy* — mất thì
    `docker compose exec web zues user rotate <tên>`;
-5. mở http://127.0.0.1:8000.
+5. mở http://127.0.0.1:8000, và đặt **icon ở khay hệ thống** (cạnh đồng hồ) nếu chưa có.
+
+**Icon khay** (`ZuesScan-Tray.ps1`, cũng có trong Start menu: *ZuesScan Tray*): chấm màu trên
+logo cho biết trạng thái, cập nhật mỗi 10 giây ở nền — xám: Docker hoặc ZuesScan không chạy;
+cam: đang khởi động, hoặc dashboard không trả lời đúng; xanh lá: đang chạy, không quét gì;
+xanh dương: **đang quét** (tooltip ghi tên target, `+N waiting` nếu còn job chờ). Thông báo
+khi một lần quét bắt đầu / xong và khi ZuesScan sẵn sàng. Menu: *Open dashboard* (cũng là
+bấm đúp), *Start ZuesScan*, *Stop ZuesScan*, *Show logs* (`docker compose logs -f`), *Start
+with Windows* (shortcut trong thư mục Startup), *Exit*. Mỗi project chỉ một icon. Trạng thái
+"đang quét" lấy từ `zues jobs --active --json` trong container web — không cần token, không
+đọc thẳng khoá Redis của RQ. `ZuesScan-Tray.ps1 -Probe` in trạng thái một lần dạng JSON.
 
 Mã nguồn không đổi thì bấm icon lần sau chỉ mất vài giây và không khởi động lại gì. Sau khi
 **cập nhật** mã nguồn (`git pull`), lần bấm kế tiếp build lại image và tạo lại các container:
@@ -58,8 +68,10 @@ lần quét đang chạy (nếu có) bị ngắt, nên cập nhật khi không c
 *Stop ZuesScan* = `docker compose stop`: dừng dịch vụ, **giữ nguyên** dữ liệu. Gỡ icon:
 `install-shortcuts.cmd -Uninstall`. Icon chạy script bằng Windows PowerShell với
 `-ExecutionPolicy Bypass` cho riêng tiến trình đó (chính sách của máy không đổi). Logo:
-`launcher/logo.svg` → `launcher/windows/zues.ico` + `launcher/macos/zues.icns` (`python launcher/build_icon.py`, vẽ bằng
-Chrome/Edge headless, không cần thư viện ảnh).
+`launcher/logo.svg` → `launcher/windows/zues.ico` + `launcher/macos/zues.icns`
+(`python launcher/build_icon.py`, vẽ bằng Chrome/Edge headless, không cần thư viện ảnh; trong
+`.ico`, cỡ dưới 256 px là bitmap 32-bit vì `System.Drawing.Icon` của .NET — icon cửa sổ và
+khay — không đọc được PNG cỡ nhỏ).
 
 **Trên Linux và macOS, cũng là một icon.** Cần Docker có Compose v2: Linux dùng Docker
 Engine (miễn phí) hoặc Docker Desktop, macOS dùng Docker Desktop (Colima / OrbStack cũng được
@@ -697,6 +709,7 @@ docker run -d -p 6379:6379 redis:7.4-alpine     # Redis cho hàng đợi
 zues worker --config service.toml           # chạy các lần quét trong hàng đợi (chạy nhiều worker được)
 zues scheduler --config service.toml        # mỗi phút xếp hàng các target đến hạn
 zues enqueue office-lan --config service.toml --operator alice   # quét ngay một target
+zues jobs --config service.toml --active    # job đang chạy / đang chờ (--json: như API /jobs)
 zues scheduler --config service.toml --once                      # một vòng rồi dừng (cron)
 ```
 

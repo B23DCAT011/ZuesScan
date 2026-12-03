@@ -4,14 +4,15 @@
 
 .DESCRIPTION
     Desktop:     ZuesScan
-    Start menu:  ZuesScan\ZuesScan, ZuesScan\Stop ZuesScan
+    Start menu:  ZuesScan\ZuesScan, ZuesScan\Stop ZuesScan, ZuesScan\ZuesScan Tray
 
     Each icon runs a script of this folder with Windows PowerShell, for that one process
     with -ExecutionPolicy Bypass (the machine's policy is not changed). No administrator
     rights: the icons are the current user's. Run it again after moving the folder.
 
 .PARAMETER Uninstall
-    Remove the icons. ZuesScan's data (Docker volumes) is not touched.
+    Remove the icons, the tray's "Start with Windows" one included. ZuesScan's data
+    (Docker volumes) is not touched.
 #>
 [CmdletBinding()]
 param(
@@ -35,12 +36,15 @@ $Shortcuts = @(
     @{ Path = (Join-Path $Menu 'ZuesScan.lnk'); Script = 'ZuesScan.ps1';
        Description = 'Start ZuesScan and open its dashboard' },
     @{ Path = (Join-Path $Menu 'Stop ZuesScan.lnk'); Script = 'Stop-ZuesScan.ps1';
-       Description = 'Stop ZuesScan (its data is kept)' }
+       Description = 'Stop ZuesScan (its data is kept)' },
+    @{ Path = (Join-Path $Menu 'ZuesScan Tray.lnk'); Script = 'ZuesScan-Tray.ps1'; Hidden = $true;
+       Description = 'ZuesScan in the notification area: its state, Open, Start, Stop' }
 )
+$Startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'ZuesScan Tray.lnk'
 
 if ($Uninstall) {
-    foreach ($s in $Shortcuts) {
-        if (Test-Path $s.Path) { Remove-Item $s.Path; Write-Host "removed  $($s.Path)" }
+    foreach ($path in @($Shortcuts | ForEach-Object { $_.Path }) + $Startup) {
+        if (Test-Path $path) { Remove-Item $path; Write-Host "removed  $path" }
     }
     if ((Test-Path $Menu) -and -not (Get-ChildItem $Menu)) { Remove-Item $Menu }
     exit 0
@@ -54,7 +58,10 @@ $shell = New-Object -ComObject WScript.Shell
 foreach ($s in $Shortcuts) {
     $link = $shell.CreateShortcut($s.Path)
     $link.TargetPath = $PowerShell
-    $link.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here $s.Script)`""
+    $hidden = $s.ContainsKey('Hidden')
+    $style = if ($hidden) { '-WindowStyle Hidden ' } else { '' }
+    $link.Arguments = "-NoProfile -ExecutionPolicy Bypass $style-File `"$(Join-Path $Here $s.Script)`""
+    if ($hidden) { $link.WindowStyle = 7 }  # minimised: no console flashes up
     $link.WorkingDirectory = $Root
     $link.IconLocation = "$Icon,0"
     $link.Description = $s.Description

@@ -9,7 +9,8 @@
        image instead when ZUES_IMAGE is set).
     3. Wait until the dashboard answers.
     4. First start only: make an admin token and show it once, in a window, to copy.
-    5. Open the dashboard in the browser.
+    5. Open the dashboard in the browser, and put the tray icon (ZuesScan-Tray.ps1) in the
+       notification area unless it is there already.
 
     Data stays in Docker volumes; "Stop ZuesScan" (Stop-ZuesScan.ps1) stops the service
     without deleting anything.
@@ -225,6 +226,19 @@ function New-TokenForm {
     return $form
 }
 
+function Start-Tray {
+    <# The tray icon, unless one runs already for this project (its mutex exists). #>
+    $m = $null
+    if ([System.Threading.Mutex]::TryOpenExisting("Local\ZuesScanTray-$Project", [ref]$m)) {
+        $m.Dispose()
+        return
+    }
+    $tray = Join-Path $PSScriptRoot 'ZuesScan-Tray.ps1'
+    Start-Process powershell.exe -WindowStyle Hidden -WorkingDirectory $Root -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+        '-File', "`"$tray`"", '-Project', $Project)
+}
+
 function Start-ZuesScan {
     $Host.UI.RawUI.WindowTitle = 'ZuesScan'
     Write-Host "ZuesScan - $Root"
@@ -268,7 +282,10 @@ function Start-ZuesScan {
     }
 
     Write-Host "ZuesScan is running: $Url"
-    if (-not $Unattended) { Start-Process $Url }
+    if (-not $Unattended) {
+        Start-Process $Url
+        Start-Tray
+    }
 }
 
 # Dot-sourced (tests): define the functions only.
