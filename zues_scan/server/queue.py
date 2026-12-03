@@ -293,6 +293,14 @@ def recent_jobs(q: Queue, limit: int = 50) -> list[JobInfo]:
     return infos[:limit]
 
 
+def active_jobs(q: Queue) -> list[JobInfo]:
+    """The scans that run now, then those that wait, oldest first in each."""
+    ids = [*q.started_job_registry.get_job_ids(), *q.get_job_ids()]
+    jobs = Job.fetch_many(list(dict.fromkeys(ids)), connection=q.connection, serializer=SERIALIZER)
+    infos = [info(j) for j in jobs if j]
+    return [i for i in infos if i.status in _ACTIVE]
+
+
 def _iso(moment: Any) -> str | None:
     return None if moment is None else str(moment.isoformat())
 

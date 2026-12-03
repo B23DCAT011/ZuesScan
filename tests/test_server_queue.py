@@ -7,6 +7,7 @@ DNS apply inside the job too — and it is the worker Windows uses for real.
 
 from __future__ import annotations
 
+import json
 import logging
 import signal
 import sys
@@ -22,7 +23,10 @@ fakeredis = pytest.importorskip("fakeredis")
 
 from conftest import FakePlugin, lab_asset, lab_resolver  # noqa: E402
 from rq import Queue, SimpleWorker, Worker  # noqa: E402
+from rq.executions import Execution  # noqa: E402
+from rq.job import JobStatus  # noqa: E402
 
+from zues_scan.cli import main  # noqa: E402
 from zues_scan.schema import Service  # noqa: E402
 from zues_scan.server import queue as rkqueue  # noqa: E402
 from zues_scan.server import scheduler  # noqa: E402
@@ -120,6 +124,79 @@ def test_a_worker_runs_the_scan_and_keeps_its_summary(
     with Storage(tmp_path / "zues.db") as store:
         run = store.load_run(1)
     assert run is not None and run.operator == "alice" and run.profile == "quick"
+
+
+def started(q: Queue, job_id: str) -> None:
+    """A worker has taken the job and runs it now (as RQ marks it)."""
+    job = q.fetch_job(job_id)
+    assert job is not None
+    q.remove(job)
+    with q.connection.pipeline() as pipe:
+        job.set_status(JobStatus.STARTED, pipeline=pipe)
+        Execution.create(job, 600, pipe)
+        pipe.execute()
+
+
+def test_active_jobs_are_the_running_then_the_waiting(q: Queue, service: ServiceConfig) -> None:
+    assert rkqueue.active_jobs(q) == []
+    first = rkqueue.enqueue_scan(q, service, "hourly", "alice")
+    second = rkqueue.enqueue_scan(q, service, "daily", "bob")
+    started(q, second.id)
+
+    active = rkqueue.active_jobs(q)
+    assert [(j.id, j.status, j.target, j.operator) for j in active] == [
+        (second.id, "started", "daily", "bob"),
+        (first.id, "queued", "hourly", "alice"),
+    ]
+
+
+def test_finished_jobs_are_not_active(q: Queue, service: ServiceConfig) -> None:
+    rkqueue.enqueue_scan(q, service, "hourly", "alice")
+    work(q)
+    assert rkqueue.active_jobs(q) == []
+    assert [j.status for j in rkqueue.recent_jobs(q)] == ["finished"]
+
+
+def test_the_jobs_command(
+    q: Queue,
+    service: ServiceConfig,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rkqueue, "connect", lambda config: q.connection)
+    command = ["jobs", "--config", str(service.path)]
+
+    assert main([*command, "--active"]) == 0
+    assert capsys.readouterr().out == "no scan running or waiting\n"
+    assert main([*command, "--active", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+
+    job = rkqueue.enqueue_scan(q, service, "hourly", "alice")
+    started(q, job.id)
+    assert main([*command, "--active"]) == 0
+    head, row = capsys.readouterr().out.splitlines()
+    assert head.split() == ["JOB", "STATUS", "QUEUED", "(UTC)", "OPERATOR", "TARGET"]
+    assert row.split()[:2] == [job.id, "started"] and row.split()[-2:] == ["alice", "hourly"]
+    assert main([*command, "--active", "--json"]) == 0
+    (listed,) = json.loads(capsys.readouterr().out)
+    assert listed == rkqueue.info(q.fetch_job(job.id) or job).as_dict()
+
+    rkqueue.enqueue_scan(q, service, "daily", "bob")
+    assert main([*command, "--limit", "1"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 2
+
+
+def test_the_jobs_command_without_redis(
+    service: ServiceConfig, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import redis
+
+    def down(config: ServiceConfig) -> object:
+        raise redis.ConnectionError("Connection refused")
+
+    monkeypatch.setattr(rkqueue, "connect", down)
+    assert main(["jobs", "--config", str(service.path)]) == 1
+    assert "cannot reach Redis" in capsys.readouterr().err
 
 
 def test_a_failing_job_is_kept_as_failed(q: Queue, service: ServiceConfig, tmp_path: Path) -> None:

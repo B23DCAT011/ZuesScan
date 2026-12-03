@@ -1069,6 +1069,34 @@ def _cmd_enqueue(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_jobs(args: argparse.Namespace) -> int:
+    """The queue's scan jobs: what runs, waits, finished or failed (service)."""
+    loaded = _server(args)
+    if loaded is None:
+        return 2
+    config, queue, _ = loaded
+    try:
+        q = queue.queue(config)
+        jobs = queue.active_jobs(q) if args.active else queue.recent_jobs(q, args.limit)
+    except queue.UNREACHABLE as exc:
+        print(
+            f"error: cannot reach Redis at {queue.safe_url(config.redis_url)}: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+    if args.json:
+        print(json.dumps([j.as_dict() for j in jobs], indent=2))
+        return 0
+    if not jobs:
+        print("no scan running or waiting" if args.active else "no job in the queue")
+        return 0
+    print(f"{'JOB':<36}  {'STATUS':<9}  {'QUEUED (UTC)':<19}  {'OPERATOR':<16}  TARGET")
+    for j in jobs:
+        queued = (j.enqueued_at or "")[:19].replace("T", " ")
+        print(f"{j.id:<36}  {j.status:<9}  {queued:<19}  {j.operator or '':<16}  {j.target or ''}")
+    return 0
+
+
 def _cmd_worker(args: argparse.Namespace) -> int:
     loaded = _server(args)
     if loaded is None:
@@ -1641,6 +1669,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     enqueue.add_argument("--operator", help="who asks for it (default: user@host)")
     enqueue.set_defaults(func=_cmd_enqueue)
+
+    jobs = sub.add_parser("jobs", help="the queue's scan jobs, newest first (service)")
+    jobs.add_argument(
+        "--config",
+        help=SERVICE_CONFIG_HELP,
+    )
+    jobs.add_argument("--active", action="store_true", help="only the scans running or waiting")
+    jobs.add_argument("--limit", type=int, default=20, help="how many jobs (default 20)")
+    jobs.add_argument("--json", action="store_true", help="as JSON, as the API's /jobs")
+    jobs.set_defaults(func=_cmd_jobs)
 
     worker = sub.add_parser("worker", help="run queued scans (service; needs Redis)")
     worker.add_argument(
