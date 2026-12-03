@@ -7,6 +7,16 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- A tray icon for Windows (stage 7): `launcher\windows\ZuesScan-Tray.ps1`, started by the
+  ZuesScan icon after the dashboard opens (one per Compose project) and in the Start menu as
+  ZuesScan Tray. A coloured dot on the logo says the state - grey (Docker or ZuesScan not
+  running), orange (starting, or the dashboard does not answer), green (running), blue (a scan
+  runs; the tooltip names its targets and how many wait) - checked every 10 s in a background
+  runspace. Balloons when a scan starts or ends and when ZuesScan is ready. Menu: Open
+  dashboard, Start, Stop, Show logs, Start with Windows (a Startup-folder shortcut), Exit.
+  `-Probe` prints the state once as JSON. Checked on Docker with a real scan.
+- `zues jobs [--active] [--json] [--limit N]`: the queue's scan jobs from the command line
+  (`--json` as the API's `/jobs`); `--active` lists what runs, then what waits.
 - One-click launchers for Linux and macOS (stage 7): `sh launcher/unix/install.sh` puts
   ZuesScan and Stop ZuesScan in the app menu (freedesktop `.desktop` files, with a Stop
   action and a trusted Desktop icon) or in `~/Applications` (`.app` bundles that open
@@ -190,6 +200,10 @@ section of a version as its release notes, so every tag needs one.
   expires.
 
 ### Fixed
+- The Windows launcher's icon, read by .NET (the token window's title bar, the tray), was
+  random pixels: `.ico` entries below 256 px were PNGs, which the shell reads but
+  `System.Drawing.Icon` does not. They are 32-bit bitmaps now, drawn from the canvas's
+  pixels (`launcher/build_icon.py`, still no image library); 256 px stays a PNG.
 - The scheduler stops at once on `docker stop` (SIGTERM). In its container it is PID 1,
   which gets no default action for a signal: Python ignored SIGTERM, so Docker waited
   10 s and killed it (exit 137) in the middle of whatever it was doing - Stop ZuesScan

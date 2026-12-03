@@ -38,7 +38,7 @@ One-click launchers: on Windows double-click `launcher\windows\install-shortcuts
 on Linux and macOS run `sh launcher/unix/install.sh` once (an app-menu entry, or
 `~/Applications/ZuesScan.app`). Then the ZuesScan icon starts Docker if needed, brings the
 service up, makes the first admin token (shown once, in a window to copy it from) and opens
-the dashboard.
+the dashboard. On Windows a tray icon then shows whether ZuesScan runs or scans.
 
 To run it for real: `docker compose up -d --build`, then
 `docker compose exec web zues user add me --role admin`, and configure scopes and targets in
