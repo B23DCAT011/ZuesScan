@@ -312,7 +312,11 @@ làm.
       dashboard. Lần đầu tự tạo admin và hiện token trong một cửa sổ để chép. Kèm icon
       "Stop ZuesScan", file `.ico` logo riêng, script cài shortcut. ✅ 2026-11-30, **chỉ
       Windows** (chủ dự án chọn): `launcher/windows/`, logo vẽ mới `launcher/logo.svg`.
-      Còn: Linux (`.desktop`) và macOS.
+- [x] `feat/launcher-unix` — cùng các bước cho **Linux** (`.desktop` trong menu ứng dụng +
+      Desktop, action *Stop*) và **macOS** (`~/Applications/ZuesScan.app` mở Terminal, icon
+      `.icns` vẽ từ cùng logo): `launcher/unix/` (POSIX sh), `sh launcher/unix/install.sh`.
+      Thử thật trên Docker (busybox, volume trống → token một lần → lần sau không tạo lại →
+      stop), cửa sổ zenity chụp trong Xvfb, `.app` kiểm trên Mac thật trong CI.
 - [ ] `feat/tray` — **Mức 2 (tuỳ chọn):** icon ở khay hệ thống: trạng thái đang chạy / đang
       quét / đã dừng; menu Mở dashboard / Start / Stop / Xem log.
 - Không làm **bộ cài `.exe` không cần Docker**: giấy phép miễn phí của Npcap (nmap trên

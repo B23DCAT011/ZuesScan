@@ -53,6 +53,22 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest
 
+  # The launchers on a real Mac: the .app bundles install.sh makes (plutil checks them),
+  # the scripts under BSD tools and the start against a fake docker. Linux runs the same
+  # tests in the matrix above (with shellcheck), Windows its PowerShell launcher's.
+  launcher-macos:
+    name: launchers (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: pytest tests/test_launcher_unix.py tests/test_launcher.py -rs
+
   # The background service (zues-scan[server]): queue, worker, scheduler and web API
   # through real RQ on an in-memory Redis and FastAPI's test client. The core test matrix above installs no extra, which also
   # proves that the core stays dependency-free and that these tests skip cleanly.
