@@ -58,8 +58,36 @@ lần quét đang chạy (nếu có) bị ngắt, nên cập nhật khi không c
 *Stop ZuesScan* = `docker compose stop`: dừng dịch vụ, **giữ nguyên** dữ liệu. Gỡ icon:
 `install-shortcuts.cmd -Uninstall`. Icon chạy script bằng Windows PowerShell với
 `-ExecutionPolicy Bypass` cho riêng tiến trình đó (chính sách của máy không đổi). Logo:
-`launcher/logo.svg` → `launcher/windows/zues.ico` (`python launcher/build_icon.py`, vẽ bằng
-Chrome/Edge headless, không cần thư viện ảnh). Linux / macOS: dùng Cách 1.
+`launcher/logo.svg` → `launcher/windows/zues.ico` + `launcher/macos/zues.icns` (`python launcher/build_icon.py`, vẽ bằng
+Chrome/Edge headless, không cần thư viện ảnh).
+
+**Trên Linux và macOS, cũng là một icon.** Cần Docker có Compose v2: Linux dùng Docker
+Engine (miễn phí) hoặc Docker Desktop, macOS dùng Docker Desktop (Colima / OrbStack cũng được
+nếu đã chạy sẵn). Một lần, trong thư mục mã nguồn:
+
+```bash
+sh launcher/unix/install.sh            # gỡ: sh launcher/unix/install.sh --uninstall
+```
+
+- **Linux** (GNOME, KDE, Xfce...): *ZuesScan* và *Stop ZuesScan* trong menu ứng dụng
+  (`~/.local/share/applications`, chuột phải ZuesScan cũng có *Stop*), thêm icon ngoài
+  Desktop nếu có thư mục Desktop (GNOME: đã đánh dấu *trusted*). Icon mở một terminal để
+  thấy tiến độ; logo là `launcher/logo.svg`.
+- **macOS**: `~/Applications/ZuesScan.app` và `Stop ZuesScan.app` (Launchpad, Spotlight, kéo
+  vào Dock được), icon `launcher/macos/zues.icns`. App mở Terminal chạy launcher; lần đầu
+  macOS hỏi app có được điều khiển Terminal không — chọn OK.
+
+Các bước giống bản Windows: Docker chưa cài → hỏi có mở trang tải không; Docker Desktop chưa
+chạy → tự bật và chờ (Docker Engine trên Linux cần root: launcher nói lệnh
+`sudo systemctl start docker` thay vì tự chạy; người dùng chưa vào nhóm `docker` → nói lệnh
+`usermod`); `docker compose up -d --build` → chờ `/healthz` → lần đầu tạo admin mang tên
+đăng nhập (`id -un`) và hiện token **một lần** (macOS: cửa sổ có nút *Copy*; Linux: cửa sổ
+zenity/kdialog, token đã bôi đen sẵn để chép; không có cửa sổ thì in trong terminal và chờ
+Enter) → mở trình duyệt. Script là POSIX `sh` (`launcher/unix/zues-scan.sh`,
+`stop-zues-scan.sh`), chạy thẳng được không cần icon; `ZUES_UNATTENDED=1` = không cửa sổ,
+không mở trình duyệt (cho script). Thư mục mã nguồn có dấu `"`, `` ` ``, `$`, `\`, `%` hoặc
+`'` trong đường dẫn thì `install.sh` từ chối (dòng `Exec` của `.desktop` và AppleScript
+không trích dẫn an toàn được) — dấu cách thì được.
 
 **Cách 1 — Docker, 3 lệnh** (có sẵn mọi thứ: nmap, nuclei, templates, subfinder, dnsx, naabu,
 httpx, ssh; không phải sửa file nào):

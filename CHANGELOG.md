@@ -7,6 +7,19 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- One-click launchers for Linux and macOS (stage 7): `sh launcher/unix/install.sh` puts
+  ZuesScan and Stop ZuesScan in the app menu (freedesktop `.desktop` files, with a Stop
+  action and a trusted Desktop icon) or in `~/Applications` (`.app` bundles that open
+  Terminal on the launcher, with a `.icns` icon drawn from the same logo by
+  `launcher/build_icon.py`). The POSIX sh launcher does what the Windows one does: starts
+  Docker Desktop if it is installed and not running (and says what to run for Docker Engine,
+  or for a user outside the docker group), `docker compose up -d --build`, waits for
+  `/healthz` (curl, wget, or Python in the web container), makes the first admin - named
+  after the login - and shows its token once (osascript with a Copy button, zenity or
+  kdialog, else the terminal), then opens the dashboard. `--uninstall` removes the icons;
+  a folder path the `Exec` line or AppleScript cannot quote safely is refused. Tested
+  against a fake docker fed the CLI's real output, run for real on Docker (busybox), its
+  zenity windows screenshotted on Xvfb, and installed on a real Mac in CI.
 - A one-click launcher for Windows (stage 7): `launcher\windows\install-shortcuts.cmd`
   puts a ZuesScan icon on the Desktop and in the Start menu (with Stop ZuesScan), no admin
   rights. The icon starts Docker Desktop if it is not running (or offers its download page
