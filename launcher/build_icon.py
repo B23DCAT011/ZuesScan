@@ -3,10 +3,14 @@
     python launcher/build_icon.py [--chrome PATH] [--png-dir DIR]
 
 No image library: a headless Chrome (or Edge) draws the SVG on a canvas at each icon
-size, so small sizes are rendered from the vector, not shrunk from a big bitmap. The
-PNGs go into one .ico (PNG-compressed entries, read by Windows Vista and later) and one
-.icns (PNG entries, read by macOS 10.7 and later). Linux needs neither: its .desktop
-files point at the SVG itself. `--png-dir` also writes the PNGs as files, to look at.
+size, so small sizes are rendered from the vector, not shrunk from a big bitmap.
+
+The .ico holds 32-bit bitmaps (DIB with alpha) up to 128 px and a PNG at 256 px, as
+Windows' own icons do: the shell reads PNG entries of any size, but .NET's
+System.Drawing.Icon (window and tray icons of the launcher) reads only bitmaps and turns
+a small PNG entry into noise. The .icns holds PNGs (macOS 10.7 and later). Linux needs
+neither: its .desktop files point at the SVG itself. `--png-dir` also writes the PNGs as
+files, to look at.
 """
 
 from __future__ import annotations
@@ -57,7 +61,13 @@ img.onload = () => {
     const g = c.getContext("2d");
     g.imageSmoothingQuality = "high";
     g.drawImage(img, 0, 0, n, n);
-    return n + " " + c.toDataURL("image/png").split(",")[1];
+    // The pixels too, straight (not premultiplied) RGBA, for the .ico's bitmaps.
+    const px = g.getImageData(0, 0, n, n).data;
+    let raw = "";
+    for (let i = 0; i < px.length; i += 8192) {
+      raw += String.fromCharCode.apply(null, px.subarray(i, i + 8192));
+    }
+    return n + " " + c.toDataURL("image/png").split(",")[1] + " " + btoa(raw);
   });
   document.getElementById("out").textContent = "ICONS\\n" + lines.join("\\n") + "\\nEND";
 };
@@ -72,7 +82,8 @@ def browser(given: str | None) -> str:
     sys.exit("no Chrome or Edge found: pass --chrome PATH")
 
 
-def render(chrome: str, svg: str) -> dict[int, bytes]:
+def render(chrome: str, svg: str) -> tuple[dict[int, bytes], dict[int, bytes]]:
+    """{size: PNG} and {size: RGBA pixels, top row first} of each size."""
     import json
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -97,23 +108,40 @@ def render(chrome: str, svg: str) -> dict[int, bytes]:
     if "ICONS\n" not in out or "\nEND" not in out:
         sys.exit("the browser did not draw the icons")
     body = out.split("ICONS\n", 1)[1].split("\nEND", 1)[0]
-    pngs = {}
+    pngs, pixels = {}, {}
     for line in body.splitlines():
-        size, data = line.split(" ", 1)
-        pngs[int(size)] = base64.b64decode(data)
+        size, png, rgba = line.split(" ")
+        pngs[int(size)] = base64.b64decode(png)
+        pixels[int(size)] = base64.b64decode(rgba)
     if sorted(pngs) != list(RENDERED):
         sys.exit(f"missing sizes: {sorted(set(RENDERED) - set(pngs))}")
-    return pngs
+    for n, data in pixels.items():
+        if len(data) != 4 * n * n:
+            sys.exit(f"{n} px: {len(data)} bytes of pixels, not {4 * n * n}")
+    return pngs, pixels
 
 
-def ico(pngs: dict[int, bytes]) -> bytes:
-    """An ICO file whose images are PNGs, smallest first."""
+def dib(side: int, rgba: bytes) -> bytes:
+    """An icon bitmap: BITMAPINFOHEADER (twice the height: image + mask), BGRA rows
+    bottom-up, then the 1-bit AND mask, all 0 (the alpha channel says what shows)."""
+    head = struct.pack("<IiiHHIIiiII", 40, side, 2 * side, 1, 32, 0, 0, 0, 0, 0, 0)
+    rows = []
+    for y in range(side - 1, -1, -1):
+        row = bytearray(rgba[4 * side * y : 4 * side * (y + 1)])
+        row[0::4], row[2::4] = row[2::4], row[0::4]  # RGBA -> BGRA
+        rows.append(bytes(row))
+    mask = bytes(((side + 31) // 32) * 4 * side)  # rows padded to 32 bits
+    return head + b"".join(rows) + mask
+
+
+def ico(pngs: dict[int, bytes], pixels: dict[int, bytes]) -> bytes:
+    """An ICO file, smallest first: bitmaps below 256 px, a PNG at 256 px."""
     sizes = sorted(n for n in pngs if n in SIZES)
     head = struct.pack("<HHH", 0, 1, len(sizes))
     offset = len(head) + 16 * len(sizes)
     entries, blobs = b"", b""
     for n in sizes:
-        data = pngs[n]
+        data = pngs[n] if n >= 256 else dib(n, pixels[n])
         side = 0 if n >= 256 else n  # 0 means 256
         entries += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(data), offset)
         blobs += data
@@ -134,9 +162,9 @@ def main() -> int:
     parser.add_argument("--chrome", help="Chrome or Edge executable")
     parser.add_argument("--png-dir", type=Path, help="also write each size as a PNG here")
     args = parser.parse_args()
-    pngs = render(browser(args.chrome), (HERE / "logo.svg").read_text("utf-8"))
+    pngs, pixels = render(browser(args.chrome), (HERE / "logo.svg").read_text("utf-8"))
     for target, data in (
-        (HERE / "windows" / "zues.ico", ico(pngs)),
+        (HERE / "windows" / "zues.ico", ico(pngs, pixels)),
         (HERE / "macos" / "zues.icns", icns(pngs)),
     ):
         target.parent.mkdir(exist_ok=True)
