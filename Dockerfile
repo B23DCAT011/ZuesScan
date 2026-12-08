@@ -15,7 +15,7 @@
 # new digest (.github/dependabot.yml: the same tag's rebuilds, e.g. Debian security fixes).
 
 # --- the base every stage starts from ----------------------------------------------------------
-FROM python:3.13-slim-trixie@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS base
+FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS base
 
 # --- build ZuesScan's wheel (pure Python) ----------------------------------------------------
 FROM base AS build
