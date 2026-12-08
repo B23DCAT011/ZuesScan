@@ -287,3 +287,9 @@ class Asset:
     # Hops that never answered are missing, so the TTLs can have gaps. The last hop
     # is usually the host itself.
     route: list[Hop] = field(default_factory=list)
+    # (Last, so that positional construction from before stays valid.)
+    # Its address's reverse-DNS (PTR) names, as the scanner resolved them: a hint for the
+    # reader ("mail01.corp" says more than 10.0.0.12), nothing else. Whoever controls the
+    # address writes them, so they are never scanned, matched against the scope or sent
+    # as a virtual host.
+    ptr: list[str] = field(default_factory=list)

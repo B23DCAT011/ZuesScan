@@ -119,6 +119,7 @@ def _host(asset: Asset, statuses: dict[str, str]) -> dict[str, Any]:
         "host": asset.host,
         "ip": asset.ip,
         "names": list(asset.names),
+        "ptr": list(asset.ptr),  # reverse DNS: the address owner's word, never scanned
         "services": [_service(s) for s in asset.services],
         "findings": [
             {**_finding(f), "status": statuses.get(f.fingerprint)} for f in asset.findings

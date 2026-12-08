@@ -787,3 +787,28 @@ def test_opening_a_current_database_removes_no_copy(tmp_path: Path) -> None:
         (tmp_path / f"now.db.v{version}.bak").write_bytes(b"old")
     Storage(db).close()
     assert len(list(tmp_path.glob("now.db.v*.bak"))) == 3
+
+
+def test_reverse_dns_names_are_stored(tmp_path: Path) -> None:
+    run = _make_run()
+    run.assets[0].ptr = ["web01.internal"]
+    with _store(tmp_path) as store:
+        loaded = store.load_run(store.save_run(run))
+    assert loaded is not None
+    assert loaded.assets[0].ptr == ["web01.internal"]
+
+
+def test_hosts_stored_before_reverse_dns_have_none(tmp_path: Path) -> None:
+    db = tmp_path / "v24.db"
+    conn = _db_at(db, 24)
+    conn.execute(
+        "INSERT INTO scan_run (id, target, status, started_at, finished_at) "
+        "VALUES (1, 'x', 'completed', 'a', 'b')"
+    )
+    conn.execute("INSERT INTO asset (id, run_id, host, ip) VALUES (1, 1, 'x', '10.0.0.5')")
+    conn.commit()
+    conn.close()
+    with Storage(db) as store:
+        run = store.load_run(1)
+    assert run is not None
+    assert run.assets[0].ptr == []

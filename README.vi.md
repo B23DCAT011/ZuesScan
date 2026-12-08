@@ -639,6 +639,11 @@ máy quét → router → dải mạng ⊃ host ⊃ cổng → lỗ hổng, kèm
 chứng), bảng host và thông tin run. Bấm vào một node hoặc một dòng bảng để xem chi tiết. Đường
 nét đứt = có router không trả lời traceroute; chấm chấm = host chưa được traceroute.
 
+Mỗi host có thêm **tên reverse DNS (PTR)** mà nmap phân giải được (`reverse DNS: mail01.corp` ở
+CLI, trong báo cáo và API) — chỉ để người đọc dễ nhận ra máy. Tên PTR do chủ địa chỉ IP tự ghi,
+nên ZuesScan **không** dùng nó làm tên host, không kiểm scope theo nó và không gửi nó làm virtual
+host; chỉ giữ tên có dạng tên miền hợp lệ, tối đa 10 tên mỗi host.
+
 Dữ liệu trong báo cáo do chính máy bị quét khai ra (banner…), nên được coi là không tin cậy:
 nó chỉ được hiển thị dưới dạng chữ, và Content-Security-Policy của trang chỉ cho chạy đúng các
 đoạn script đã biết mã băm, cấm mọi kết nối mạng.

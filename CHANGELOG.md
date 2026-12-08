@@ -7,6 +7,10 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- A host's reverse-DNS (PTR) names, as nmap resolved them (schema v25, `asset.ptr`), in the
+  CLI's scan output, the reports and the API (G1). A hint for the reader only: the address's
+  owner writes them, so they never name the host, meet the scope or go out as a virtual
+  host; only DNS-shaped names are kept, at most 10 per host.
 - SARIF reports are checked in the tests against OASIS's own SARIF 2.1.0 JSON schema
   (errata 01, a pinned copy in `tests/data`), not only by shape (G18); `jsonschema` joins
   the `dev` extra.
