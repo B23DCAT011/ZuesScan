@@ -11,7 +11,7 @@ name: zues-scan
 
 x-zues: &zues
   build: .
-  # A released image instead of a local build: ZUES_IMAGE=ghcr.io/<owner>/zues-scan:0.2.0
+  # A released image instead of a local build: ZUES_IMAGE=ghcr.io/<owner>/zues-scan:0.3.0
   image: ${ZUES_IMAGE:-zues-scan:local}
   restart: unless-stopped
   read_only: true

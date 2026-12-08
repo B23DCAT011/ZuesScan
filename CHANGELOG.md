@@ -6,6 +6,20 @@ section of a version as its release notes, so every tag needs one.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
+ZuesScan for the people who run it: one-click launchers for Windows, Linux and macOS (with a
+tray icon on Windows), and a service hardened for teams - sessions held by the server,
+expiring and rotated tokens, per-target permissions, a `scanner` role, two-person scope
+approval, plugins pinned and run in their own sandboxed processes, scan limits, and alerts
+that are signed, routed and never lost. Scanning goes further (nuclei with your own
+interactsh server, virtual hosts and SNI in the web check, deeper dnsx, "tried, not
+matched" evidence), AI agents get skills, and the known small gaps are closed: priority
+thresholds a team sets, IANA time zones in a scope's terms, reverse-DNS names, one service
+row per port, SARIF checked against the official schema.
+
+Database schema 14 -> 25: upgraded on first open, a copy kept next to it.
+
 ### Added
 - A host's reverse-DNS (PTR) names, as nmap resolved them (schema v25, `asset.ptr`), in the
   CLI's scan output, the reports and the API (G1). A hint for the reader only: the address's
@@ -470,6 +484,7 @@ scanner: scope guard, nmap with traceroute, CVE matching (NVD, KEV, EPSS,
 priorities), finding lifecycle across runs, evidence and audit trail, HTML / JSON / SARIF
 reports, authenticated Debian package checks.
 
-[Unreleased]: https://github.com/B23DCAT011/ZuesScan/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/B23DCAT011/ZuesScan/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/B23DCAT011/ZuesScan/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/B23DCAT011/ZuesScan/releases/tag/v0.2.0
 [0.1.0]: https://github.com/B23DCAT011/ZuesScan/commits/main

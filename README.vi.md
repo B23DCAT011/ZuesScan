@@ -117,7 +117,7 @@ và chọn tool, rồi **Scan now** — hoặc đặt lịch. Đã thử đúng 
 Khi đã có bản phát hành, dùng image dựng sẵn thay vì build (chỉ cần `compose.yaml`):
 
 ```bash
-export ZUES_IMAGE=ghcr.io/b23dcat011/zues-scan:0.2.0       # linux/amd64 + linux/arm64
+export ZUES_IMAGE=ghcr.io/b23dcat011/zues-scan:0.3.0       # linux/amd64 + linux/arm64
 cosign verify $ZUES_IMAGE \
   --certificate-identity-regexp 'https://github.com/B23DCAT011/(ZuesScan|reconkit)/.github/workflows/release.yml@refs/tags/v.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com    # image do CI ký thật
@@ -1287,6 +1287,6 @@ Muốn lên PyPI: tạo project `zues-scan` và cấu hình *trusted publishing*
 của workflow này) — không cần lưu token nào trong repo.
 
 Repo GitHub đổi tên từ `reconkit` thành `ZuesScan` (2026-11-25); GitHub tự chuyển hướng URL cũ.
-Image phát hành trước đó (0.2.0) được ký với danh tính của repo cũ, nên lệnh `cosign verify` ở
+Image 0.2.0 (phát hành trước khi đổi tên) được ký với danh tính của repo cũ, nên lệnh `cosign verify` ở
 trên chấp nhận cả hai tên.
 

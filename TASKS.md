@@ -329,3 +329,19 @@ Nessus (một dịch vụ chạy nền + shortcut mở `https://localhost:8834`)
   đóng gói Redis, nuclei, templates — nhiều việc mà kém an toàn hơn bản Docker.
 - Lưu ý cho README khi làm: người dùng vẫn cần Docker Desktop (miễn phí cho cá nhân, học tập,
   công ty dưới 250 nhân viên và dưới 10 triệu USD doanh thu).
+
+## Giai đoạn 8 — Các giới hạn nhỏ còn lại, phát hành 0.3.0 ✅
+
+Chủ dự án chọn 2026-12-09: đóng các giới hạn nhỏ trong `KNOWN-GAPS.md`, rồi phát hành 0.3.0.
+Không làm lúc này: 2FA / MCP qua HTTP / email, tray cho Linux / macOS.
+
+- [x] `fix/service-unique` (G15) — `service` UNIQUE (asset_id, port, protocol), schema v24;
+      migration giữ dòng đầu, chuyển finding sang; chỉ giữ 2 bản sao lưu migration mới nhất.
+- [x] `feat/priority-thresholds` (G11) — ngưỡng P2 / P3 qua `ZUES_PRIORITY_*` hoặc `[priority]`;
+      `zues doctor` cho biết ngưỡng đang dùng.
+- [x] `feat/window-timezones` (G21) — `@window` / `@expires` nhận tên múi giờ IANA (giờ mùa hè).
+- [x] `test/sarif-schema` (G18) — SARIF kiểm bằng JSON schema chính thức của OASIS.
+- [x] `feat/ptr-names` (G1) — tên reverse DNS (PTR) của host, schema v25; chỉ để hiển thị.
+- [x] `chore/dependabot` (G20) — PR hằng tháng cho action, digest image gốc, Redis.
+- [x] `chore/release-0.3.0` — `__version__` 0.3.0, CHANGELOG gộp phần Unreleased; tag `v0.3.0`
+      chạy workflow Release.
