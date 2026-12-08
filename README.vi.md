@@ -587,6 +587,14 @@ Mỗi lỗi được xếp **ưu tiên**:
 | P3 | EPSS ≥ 1 % hoặc CVSS ≥ 7.0 | |
 | P4 | còn lại | |
 
+Bốn ngưỡng EPSS / CVSS ở trên là mặc định của ZuesScan. Nhóm có chính sách rủi ro riêng thì đặt
+lại bằng biến môi trường (`ZUES_PRIORITY_EPSS_HIGH`, `ZUES_PRIORITY_CVSS_HIGH`,
+`ZUES_PRIORITY_EPSS_MEDIUM`, `ZUES_PRIORITY_CVSS_MEDIUM`; EPSS ghi `0.05` hay `5%` đều được) hoặc
+bảng `[priority]` trong `service.toml` (thắng biến môi trường). Ưu tiên được tính lúc hiển thị,
+không lưu vào DB, nên đổi ngưỡng là xếp lại mọi finding, cả của run cũ; P1 (KEV) không đổi.
+Ngưỡng sai (ngoài khoảng, ngưỡng P3 cao hơn P2) bị từ chối ngay khi chạy lệnh; `zues doctor` cho
+biết ngưỡng đang dùng.
+
 Lý do: phần lớn CVE "critical" không bao giờ bị khai thác, trong khi vài lỗi "medium" bị khai
 thác hằng ngày; nên xét bằng chứng khai thác trước, mức tác động sau. Lúc quét, việc khớp CVE chạy
 hoàn toàn trên cache: không có thông tin nào về mục tiêu bị gửi ra ngoài.

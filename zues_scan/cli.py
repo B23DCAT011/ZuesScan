@@ -1793,6 +1793,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: cannot open the log file: {exc}", file=sys.stderr)
         return 2
     log.debug("zues %s: %s", __version__, " ".join(argv if argv is not None else sys.argv[1:]))
+    try:
+        priority.thresholds()  # a mistyped ZUES_PRIORITY_* stops here, not mid-report
+    except priority.ThresholdError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     func = args.func  # set by the chosen subcommand
     return int(func(args))
 

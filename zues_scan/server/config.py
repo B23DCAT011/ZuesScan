@@ -71,6 +71,8 @@ from zues_scan.plugins.registry import (
     pins_from_text,
     unique_pins,
 )
+from zues_scan.priority import ThresholdError, Thresholds
+from zues_scan.priority import configure as configure_priority
 from zues_scan.server.cron import Cron, CronError
 
 ROLES = ("viewer", "scanner", "operator", "admin")
@@ -254,6 +256,9 @@ class ServiceConfig:
     scope_approval: bool = False
     # The third-party plugins it may load ([[plugins]] or ZUES_PLUGINS); none: built-ins.
     plugins: Policy = Policy()
+    # Where P2 and P3 start ([priority], else ZUES_PRIORITY_*): applied to the process that
+    # loads this configuration, so the dashboard, the alerts and the CLI rank alike.
+    priority: Thresholds = field(default_factory=Thresholds)
 
     def target(self, name: str) -> Target:
         try:
@@ -314,8 +319,18 @@ def from_environment() -> ServiceConfig:
         notify=notify,
         scope_approval=_switch(env.get("ZUES_SCOPE_APPROVAL"), "ZUES_SCOPE_APPROVAL"),
         plugins=_env_plugins(env.get(PINS_ENV) or ""),
+        priority=_env_priority(),
     )
     return with_dashboard(config)
+
+
+def _env_priority() -> Thresholds:
+    try:
+        limits = Thresholds.from_environment()
+    except ThresholdError as exc:
+        raise ConfigError(str(exc)) from None
+    configure_priority(limits)
+    return limits
 
 
 def _env_plugins(text: str) -> Policy:
@@ -338,7 +353,7 @@ def load_config(path: str | Path | None = None) -> ServiceConfig:
         raise ConfigError(f"service config not found: {path}") from None
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"cannot read service config {path}: {exc}") from None
-    _only(data, {"service", "tokens", "targets", "notify", "plugins"}, str(path))
+    _only(data, {"service", "tokens", "targets", "notify", "plugins", "priority"}, str(path))
     service = data.get("service") or {}
     _only(
         service,
@@ -394,6 +409,14 @@ def load_config(path: str | Path | None = None) -> ServiceConfig:
         )
     except PluginError as exc:
         raise ConfigError(str(exc)) from None
+    table = data.get("priority")
+    try:
+        # Unset here: the environment's, as for every command of this machine.
+        limits = (
+            Thresholds.from_table(table) if table is not None else Thresholds.from_environment()
+        )
+    except ThresholdError as exc:
+        raise ConfigError(f"{path}: {exc}") from None
     config = ServiceConfig(
         path=str(path),
         db=str(service["db"]),
@@ -412,7 +435,9 @@ def load_config(path: str | Path | None = None) -> ServiceConfig:
         notify=notify,
         scope_approval=approval,
         plugins=Policy(pins, f"{path} ([[plugins]])"),
+        priority=limits,
     )
+    configure_priority(limits)
     return with_dashboard(config)
 
 

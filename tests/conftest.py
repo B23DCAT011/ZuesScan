@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
+from zues_scan import priority
 from zues_scan.plugins.base import ScanResult
 from zues_scan.schema import Asset, RawOutput, ScanTarget, Service
 from zues_scan.scope import ResolutionError, Resolver, Scope
@@ -29,6 +32,14 @@ def fake_resolver(records: dict[str, list[str]]) -> Resolver:
 
 
 lab_resolver = fake_resolver(LAB_DNS)
+
+
+@pytest.fixture(autouse=True)
+def _priority_from_environment() -> Iterator[None]:
+    """Loading a service config sets this process's priority thresholds: undo it, so one
+    test's config never ranks another test's findings."""
+    yield
+    priority.configure(None)
 
 
 def lab_asset(*services: Service, host: str = "scanme.lab", ip: str = "10.0.0.5") -> Asset:
