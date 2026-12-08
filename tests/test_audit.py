@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pytest
 from conftest import FakePlugin, lab_asset, lab_resolver
@@ -91,7 +92,10 @@ def test_day_lists_and_ranges_that_wrap() -> None:
         ("@owner bob", "unknown directive"),
         ("@engagement", "needs a reference"),
         ("@expires soon", "not a date"),
-        ("@expires 2026-12-31 GMT+7", "invalid UTC offset"),
+        ("@expires 2026-12-31 GMT+7", "invalid time zone"),
+        ("@expires 2026-12-31 +15:00", "invalid UTC offset"),
+        ("@window 09:00-17:00 Mars/Olympus_Mons", "unknown time zone"),
+        ("@window 09:00-17:00 ../../etc/passwd", "invalid time zone"),
         ("@window 25:00-26:00", "not a time of day"),
         ("@window Mon-Fry 09:00-17:00", "not a list of days"),
         ("@window 09:00-09:00", "the same"),
@@ -101,6 +105,49 @@ def test_day_lists_and_ranges_that_wrap() -> None:
 def test_bad_directives_are_refused(line: str, message: str) -> None:
     with pytest.raises(ScopeError, match=message):
         Scope.from_entries([line])
+
+
+def _has_zones() -> bool:
+    try:
+        ZoneInfo("Europe/Berlin")
+    except ZoneInfoNotFoundError:
+        return False
+    return True
+
+
+needs_zones = pytest.mark.skipif(not _has_zones(), reason="no IANA time zone data here")
+
+
+@needs_zones
+@pytest.mark.parametrize(
+    ("moment", "allowed"),
+    [
+        # Summer time (UTC+2): 07:30 UTC is 09:30 in Berlin. A fixed +01:00 got this wrong.
+        (datetime(2026, 7, 6, 7, 30, tzinfo=UTC), True),
+        (datetime(2026, 7, 6, 15, 30, tzinfo=UTC), False),  # 17:30
+        # Winter time (UTC+1): the same 07:30 UTC is only 08:30.
+        (datetime(2026, 11, 23, 7, 30, tzinfo=UTC), False),
+        (datetime(2026, 11, 23, 8, 30, tzinfo=UTC), True),
+        (datetime(2026, 11, 23, 15, 30, tzinfo=UTC), True),  # 16:30
+    ],
+)
+def test_a_named_zone_follows_daylight_saving(moment: datetime, allowed: bool) -> None:
+    scope = Scope.from_entries(["@window Mon-Fri 09:00-17:00 Europe/Berlin"])
+    if allowed:
+        scope.check_time(moment)
+    else:
+        with pytest.raises(ScopeError, match="only authorised"):
+            scope.check_time(moment)
+
+
+@needs_zones
+def test_expiry_in_a_named_zone_ends_at_its_local_midnight() -> None:
+    scope = Scope.from_entries(["@expires 2026-07-31 America/New_York", "10.0.0.0/24"])
+    # Midnight in New York in summer (UTC-4) is 04:00 UTC on 1 August.
+    assert scope.expires == datetime(2026, 8, 1, 4, 0, tzinfo=UTC)
+    scope.check_time(datetime(2026, 8, 1, 3, 59, tzinfo=UTC))
+    with pytest.raises(ScopeError, match="expired"):
+        scope.check_time(datetime(2026, 8, 1, 4, 0, tzinfo=UTC))
 
 
 # --- runs record who, what, under which authorisation ---------------------------------------

@@ -25,7 +25,14 @@ Lines starting with `@` state the terms of the authorisation itself (G21):
     @engagement PT-2026-014, signed 2026-11-01 by ACME IT    # recorded with each run
     @expires 2026-12-31 +07:00     # no scan after that day (offset: +07:00, default UTC)
     @window Mon-Fri 22:00-06:00 +07:00   # only then; repeatable; may cross midnight
+    @window Mon-Fri 09:00-17:00 Europe/Berlin   # an IANA zone follows its summer time
     @activity active               # how far the testing may go (default: scan)
+
+The time zone of `@expires` and `@window` is UTC, a fixed offset (`+07:00`) or an IANA
+name (`Europe/Berlin`, `America/New_York`): a name keeps a window on the client's office
+hours across daylight-saving changes, which a fixed offset gets wrong for half the year.
+Windows needs the zone data as a package (`pip install tzdata`); a name this machine does
+not know is an error, never UTC in disguise.
 
 A scan outside the expiry date or every window is refused like an out-of-scope
 target. An unknown directive is an error.
@@ -51,9 +58,10 @@ import socket
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
 from enum import IntEnum
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from zues_scan.schema import ScanTarget
 
@@ -168,11 +176,11 @@ class TimeWindow:
     days: frozenset[int]  # 0 = Monday
     start: time
     end: time
-    offset: timedelta  # the UTC offset the times are given in
+    zone: tzinfo  # the time zone the times are given in (UTC, an offset, an IANA zone)
     text: str  # as written, for messages
 
     def allows(self, moment: datetime) -> bool:
-        local = moment.astimezone(timezone(self.offset))
+        local = moment.astimezone(self.zone)
         now, day = local.time(), local.weekday()
         if self.start <= self.end:
             return day in self.days and self.start <= now < self.end
@@ -469,18 +477,29 @@ class Scope:
         return self.name_allowed(target)
 
 
-def _offset(text: str | None) -> timedelta:
-    """ "+07:00", "-05:30", "UTC" or nothing (UTC) -> a UTC offset."""
+def _zone(text: str | None) -> tzinfo:
+    """ "+07:00", "-05:30", "UTC", nothing (UTC) or an IANA name ("Europe/Berlin")."""
     if not text or text.upper() in ("UTC", "Z"):
-        return timedelta(0)
+        return UTC
     match = re.fullmatch(r"([+-])(\d{2}):(\d{2})", text)
-    if match is None:
-        raise ScopeError(f"invalid UTC offset {text!r}: write it like +07:00")
-    sign = 1 if match.group(1) == "+" else -1
-    hours, minutes = int(match.group(2)), int(match.group(3))
-    if hours > 14 or minutes > 59:
-        raise ScopeError(f"invalid UTC offset {text!r}")
-    return sign * timedelta(hours=hours, minutes=minutes)
+    if match is not None:
+        sign = 1 if match.group(1) == "+" else -1
+        hours, minutes = int(match.group(2)), int(match.group(3))
+        if hours > 14 or minutes > 59:
+            raise ScopeError(f"invalid UTC offset {text!r}")
+        return timezone(sign * timedelta(hours=hours, minutes=minutes))
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)+", text):
+        try:
+            return ZoneInfo(text)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ScopeError(
+                f"unknown time zone {text!r}: check the name (Asia/Ho_Chi_Minh); if it is "
+                "right, this machine lacks time zone data: pip install tzdata"
+            ) from None
+    raise ScopeError(
+        f"invalid time zone {text!r}: write an offset like +07:00, UTC, "
+        "or an IANA name like Asia/Ho_Chi_Minh"
+    )
 
 
 def _parse_expiry(value: str) -> datetime:
@@ -492,8 +511,8 @@ def _parse_expiry(value: str) -> datetime:
         day = date.fromisoformat(parts[0])
     except ValueError:
         raise ScopeError(f"@expires: {parts[0]!r} is not a date (YYYY-MM-DD)") from None
-    offset = _offset(parts[1] if len(parts) > 1 else None)
-    return datetime.combine(day + timedelta(days=1), time(), tzinfo=timezone(offset))
+    zone = _zone(parts[1] if len(parts) > 1 else None)
+    return datetime.combine(day + timedelta(days=1), time(), tzinfo=zone)
 
 
 def _parse_window(value: str) -> TimeWindow:
@@ -515,8 +534,8 @@ def _parse_window(value: str) -> TimeWindow:
     end = time(23, 59, 59, 999999) if h2 == 24 else time(h2, m2)
     if start == end:
         raise ScopeError(f"@window {value!r}: start and end are the same")
-    offset = _offset(parts[1] if len(parts) > 1 else None)
-    return TimeWindow(days=days, start=start, end=end, offset=offset, text=value)
+    zone = _zone(parts[1] if len(parts) > 1 else None)
+    return TimeWindow(days=days, start=start, end=end, zone=zone, text=value)
 
 
 def _parse_days(text: str) -> frozenset[int]:
