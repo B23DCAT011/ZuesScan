@@ -190,3 +190,53 @@ def test_every_reads_minutes_hours_and_days(text: str, delta: timedelta) -> None
 def test_every_rejects_other_units_and_too_short_intervals(text: str, error: str) -> None:
     with pytest.raises(ConfigError, match=error):
         parse_every(text)
+
+
+# --- priority thresholds (G11) -------------------------------------------------------------
+
+
+def test_priority_table_sets_the_service_thresholds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zues_scan import priority
+    from zues_scan.schema import Finding
+
+    monkeypatch.setenv("ZUES_PRIORITY_CVSS_HIGH", "8")  # the table wins over it
+    path = write_config(
+        tmp_path, '[service]\ndb = "{dir}/zues.db"\n\n[priority]\ncvss_high = 9.5\n'
+    )
+    config = load_config(path)
+    assert config.priority.cvss_high == 9.5
+    assert config.priority.epss_high == 0.10  # unset: the default
+    # Applied to this process: the dashboard and the alerts rank with it.
+    assert priority.priority(Finding(asset="h", title="t", cvss_score=9.2)) == "P3"
+
+
+def test_without_a_priority_table_the_environment_s_thresholds_apply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZUES_PRIORITY_CVSS_HIGH", "8")
+    config = load_config(write_config(tmp_path, '[service]\ndb = "{dir}/zues.db"\n'))
+    assert config.priority.cvss_high == 8.0
+
+
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [("cvss_high = 11", "cvss_high must be above 0"), ("epss = 0.2", "unknown setting")],
+)
+def test_bad_priority_table_is_refused(tmp_path: Path, table: str, message: str) -> None:
+    path = write_config(tmp_path, f'[service]\ndb = "{{dir}}/zues.db"\n\n[priority]\n{table}\n')
+    with pytest.raises(ConfigError, match=message):
+        load_config(path)
+
+
+def test_the_environment_service_reads_the_priority_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from zues_scan.server.config import from_environment
+
+    monkeypatch.setenv("ZUES_PRIORITY_EPSS_MEDIUM", "0.02")
+    assert from_environment().priority.epss_medium == 0.02
+    monkeypatch.setenv("ZUES_PRIORITY_EPSS_MEDIUM", "0.5")  # above epss_high
+    with pytest.raises(ConfigError, match="epss_medium"):
+        from_environment()

@@ -253,6 +253,25 @@ def check_interactsh(environ: Mapping[str, str]) -> Check:
     )
 
 
+def check_priority(environ: Mapping[str, str]) -> Check:
+    """Where P2 and P3 start (G11): ZuesScan's defaults or the ZUES_PRIORITY_* ones."""
+    from zues_scan.priority import ThresholdError, Thresholds
+
+    name = "priority thresholds"
+    try:
+        limits = Thresholds.from_environment(environ)
+    except ThresholdError as exc:
+        return Check(name, ERROR, str(exc), "fix or unset the ZUES_PRIORITY_* variable")
+    t = limits
+    text = (
+        f"P2 from EPSS {t.epss_high:.0%} or CVSS {t.cvss_high:g}, "
+        f"P3 from EPSS {t.epss_medium:.1%} or CVSS {t.cvss_medium:g}"
+    )
+    return Check(
+        name, INFO if limits.default else OK, text + (" (defaults)" if limits.default else "")
+    )
+
+
 def provider_keys(text: str) -> int:
     """How many sources have at least one key in a subfinder provider config: subfinder
     writes every source with an empty list (`crtsh: []`) on its first run."""
@@ -476,6 +495,7 @@ def gather(config: str | None = None, cve_cache: str = "zues-cve.db") -> list[Ch
         check_templates(pinned, templates_version(pinned) if pinned else None, Path.home())
     )
     checks.append(check_interactsh(os.environ))
+    checks.append(check_priority(os.environ))
     subfinder = tools.which("subfinder")
     plugin = SubfinderPlugin()
     checks.append(

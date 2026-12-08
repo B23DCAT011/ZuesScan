@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,7 +13,16 @@ from zues_scan.cve import LocalCveSource
 from zues_scan.cve.cache import CveCache, refresh_epss, refresh_kev, sync
 from zues_scan.cve.feeds import EPSS_URL, KEV_URL, FeedError, parse_epss, parse_kev
 from zues_scan.cve.nvd import NvdClient
-from zues_scan.priority import Priority, priority, reason, sort_key
+from zues_scan.priority import (
+    Priority,
+    ThresholdError,
+    Thresholds,
+    configure,
+    priority,
+    reason,
+    sort_key,
+    thresholds,
+)
 from zues_scan.schema import Finding, Service, Severity
 
 DATA = Path(__file__).parent / "data"
@@ -142,3 +152,81 @@ def test_seed_carries_cvss_cwe_and_kev() -> None:
     assert (finding.cvss_score, finding.cwe, finding.kev_added) == (9.8, ("CWE-22",), "2021-11-03")
     assert finding.epss is None  # changes daily: only in an NVD cache
     assert priority(finding) == Priority.P1
+
+
+# --- thresholds a team sets (G11) --------------------------------------------------------
+
+
+def test_defaults_are_the_documented_ones() -> None:
+    t = Thresholds()
+    assert (t.epss_high, t.epss_medium, t.cvss_high, t.cvss_medium) == (0.10, 0.01, 9.0, 7.0)
+    assert t.default
+
+
+def test_stricter_thresholds_rank_the_same_finding_lower() -> None:
+    finding = _finding(cvss_score=9.1, epss=0.05)
+    assert priority(finding) == Priority.P2
+    strict = Thresholds(epss_high=0.5, epss_medium=0.1, cvss_high=9.5, cvss_medium=9.0)
+    assert priority(finding, strict) == Priority.P3
+    assert "CVSS 9.1" in reason(finding, strict)
+
+
+def test_known_exploited_stays_p1_whatever_the_thresholds() -> None:
+    finding = _finding(cvss_score=2.0, kev_added="2024-01-01")
+    assert priority(finding, Thresholds(epss_high=1.0, epss_medium=1.0)) == Priority.P1
+
+
+def test_the_environment_sets_the_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
+    finding = _finding(cvss_score=8.0)
+    assert priority(finding) == Priority.P3
+    monkeypatch.setenv("ZUES_PRIORITY_CVSS_HIGH", "8")
+    monkeypatch.setenv("ZUES_PRIORITY_EPSS_HIGH", "5%")  # a percentage reads as one
+    assert thresholds().epss_high == pytest.approx(0.05)
+    assert priority(finding) == Priority.P2
+    assert sorted([_finding(cvss_score=7.5), finding], key=sort_key)[0] is finding
+
+
+def test_a_configured_service_wins_over_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZUES_PRIORITY_CVSS_HIGH", "8")
+    configure(Thresholds(cvss_high=9.9))
+    assert priority(_finding(cvss_score=9.5)) == Priority.P3
+    configure(None)
+    assert priority(_finding(cvss_score=9.5)) == Priority.P2
+
+
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [
+        ({"epss_high": 1.5}, "epss_high must be above 0 and at most 1"),
+        ({"cvss_medium": 0}, "cvss_medium must be above 0 and at most 10"),
+        ({"cvss_medium": 9.5}, "cvss_medium (9.5) is above cvss_high (9)"),
+        ({"epss_high": "high"}, "epss_high must be a number"),
+        ({"epss_high": True}, "epss_high must be a number"),
+        ({"epss_high": float("nan")}, "epss_high must be above 0"),
+        ({"kev": 1}, "unknown setting(s): kev"),
+    ],
+)
+def test_thresholds_that_cannot_rank_are_refused(table: dict[str, object], message: str) -> None:
+    with pytest.raises(ThresholdError, match=re.escape(message)):
+        Thresholds.from_table(table)
+
+
+def test_a_mistyped_variable_is_refused_before_any_command(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from zues_scan.cli import main
+
+    monkeypatch.setenv("ZUES_PRIORITY_EPSS_MEDIUM", "ten")
+    assert main(["profiles"]) == 2
+    assert "ZUES_PRIORITY_EPSS_MEDIUM must be a number" in capsys.readouterr().err
+
+
+def test_doctor_names_the_thresholds_in_force() -> None:
+    from zues_scan.doctor import ERROR, INFO, OK, check_priority
+
+    assert check_priority({}).status == INFO
+    assert "(defaults)" in check_priority({}).detail
+    custom = check_priority({"ZUES_PRIORITY_CVSS_HIGH": "8.5"})
+    assert custom.status == OK
+    assert "CVSS 8.5" in custom.detail
+    assert check_priority({"ZUES_PRIORITY_CVSS_HIGH": "11"}).status == ERROR
