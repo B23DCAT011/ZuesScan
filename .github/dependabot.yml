@@ -1,0 +1,47 @@
+# Dependabot: proposes, as pull requests, the updates of what the project pins (G20).
+# Monthly and grouped, so that it stays a few PRs a month; each PR runs the full CI
+# (including the image build and the lab) before anyone merges it.
+#
+# Not here, on purpose:
+# - lab/: its images are vulnerable ON PURPOSE (httpd 2.4.49, an old OpenSSH, nginx 1.20.0,
+#   the Log4Shell app); "updating" them would break the lab the CI scans.
+# - docker/*.lock (the image's Python packages, by hash): regenerated inside the image's
+#   own base by `sh docker/lock.sh`, so that the hashes match what the build downloads.
+# - zues_scan/data/tools.lock (nuclei, subfinder, templates): `python -m zues_scan.tools
+#   update`, which checks each file against the release's checksums.
+version: 2
+updates:
+  # The workflows' actions, pinned by commit SHA with the version in a comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"
+
+  # The image's base (Dockerfile, the `FROM ... AS base` line): a new digest of the same tag
+  # (Debian and Python security rebuilds). A new Python minor (3.13 -> 3.14) is a change of
+  # its own: it needs docker/lock.sh again, so it is not proposed here.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    commit-message:
+      prefix: "chore(docker)"
+
+  # compose.yaml: Redis, pinned by digest. Within 7.x only: a major Redis is tested first.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "chore(docker)"

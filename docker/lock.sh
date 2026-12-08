@@ -12,7 +12,8 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && { pwd -W 2>/dev/null || pwd; })"  # pwd -W: Git Bash on Windows
 export MSYS_NO_PATHCONV=1  # Git Bash: do not rewrite /src into a Windows path
-BASE="$(sed -n 's/^ARG PYTHON_IMAGE=//p' "$ROOT/Dockerfile")"
+BASE="$(sed -n 's/^FROM \([^ ]*\) AS base$/\1/p' "$ROOT/Dockerfile")"
+[ -n "$BASE" ] || { echo "lock.sh: no 'FROM <image> AS base' line in the Dockerfile" >&2; exit 1; }
 docker run --rm -v "$ROOT:/src" -w /src "$BASE" sh -euc '
   pip install -q --root-user-action=ignore pip-tools
   export CUSTOM_COMPILE_COMMAND="sh docker/lock.sh"

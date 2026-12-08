@@ -1274,6 +1274,13 @@ Workflow `.github/workflows/release.yml` (mọi action ghim theo commit SHA vì 
 
 "Run workflow" bằng tay (không có tag) chạy y hệt nhưng **không phát hành gì** — để thử.
 
+**Cập nhật phụ thuộc**: Dependabot (`.github/dependabot.yml`) mỗi tháng mở PR gom nhóm cho các
+action của workflow (ghim theo SHA), digest mới của image gốc (cùng tag `python:3.13-slim-trixie`:
+bản vá bảo mật của Debian / Python) và Redis trong `compose.yaml`; mỗi PR chạy đủ CI (cả build image
+và lab) trước khi merge. Không giao cho Dependabot: `lab/` (cố ý dùng bản có lỗ hổng), gói Python
+của image (`sh docker/lock.sh`, sinh mã băm ngay trong image gốc) và nuclei / subfinder / templates
+(`python -m zues_scan.tools update`, kiểm theo checksums của bản phát hành).
+
 PyPI: tên gói `zues-scan` còn trống trên PyPI nhưng chưa phát hành lên đó; hiện cài bằng
 `pipx install git+https://github.com/B23DCAT011/ZuesScan@vX.Y.Z` hoặc từ file wheel của Release.
 Muốn lên PyPI: tạo project `zues-scan` và cấu hình *trusted publishing* (PyPI tin danh tính OIDC
