@@ -726,6 +726,7 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
     cosign keyless, image amd64 + arm64 — chạy khi có tag đầu tiên. Trivy chỉ báo cáo (không chặn
     phát hành) vì image mang binary Go của bên thứ ba.
   - Còn lại (trước `chore/release`): chưa **quét lỗ hổng chính image** (Trivy/Grype trong CI)
-    và chưa **ký image** (cosign) / xuất SBOM; digest image gốc phải tự cập nhật (Dependabot /
-    Renovate); backup chưa tự chạy theo lịch và chưa mã hoá — thực tế: job định kỳ + đẩy bản mã
+    và chưa **ký image** (cosign) / xuất SBOM; ~~digest image gốc phải tự cập nhật (Dependabot /
+    Renovate)~~ (✅ `chore/dependabot`: PR hằng tháng cho action, digest image gốc, Redis; gói
+    Python của image vẫn sinh lại bằng `docker/lock.sh`); backup chưa tự chạy theo lịch và chưa mã hoá — thực tế: job định kỳ + đẩy bản mã
     hoá (age/GPG) ra kho ngoài (S3 có object lock).

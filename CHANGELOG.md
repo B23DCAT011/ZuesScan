@@ -185,6 +185,11 @@ section of a version as its release notes, so every tag needs one.
   admin can widen what may be scanned, and now the others know at once.
 
 ### Changed
+- Dependabot proposes, monthly and grouped, the updates of the workflows' actions (pinned
+  by SHA), the image base's new digest (same tag: Debian / Python security rebuilds) and
+  Redis's in `compose.yaml` (G20); the lab's deliberately vulnerable images are left alone.
+  The Dockerfile names its base on a plain `FROM ... AS base` line (was an `ARG`), which
+  Dependabot reads; `docker/lock.sh` reads it there too.
 - The repository is now `B23DCAT011/ZuesScan` (was `reconkit`; GitHub redirects the old
   URLs). README.md is a short English overview; the full Vietnamese documentation moved to
   README.vi.md. Added the MIT LICENSE file the package already declared. SARIF reports point
