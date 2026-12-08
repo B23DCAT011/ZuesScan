@@ -7,6 +7,10 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- `@window` and `@expires` in a scope take an IANA time zone (`@window Mon-Fri 09:00-17:00
+  Europe/Berlin`) besides UTC and fixed offsets, so a window on a client's office hours
+  follows daylight saving instead of being an hour off for half the year (G21). A zone this
+  machine does not know is refused, with the `pip install tzdata` hint for Windows.
 - Priority thresholds a team sets (G11): where P2 and P3 start, by EPSS and CVSS, from the
   `ZUES_PRIORITY_EPSS_HIGH`, `_CVSS_HIGH`, `_EPSS_MEDIUM`, `_CVSS_MEDIUM` variables (EPSS as
   0-1 or a percentage) or the service's `[priority]` table, which wins; the defaults stay

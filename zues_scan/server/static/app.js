@@ -1208,8 +1208,9 @@
       el("label", null, "Authorisation: what may be scanned, until when, how far", text),
       approval ? el("label", null, "Why (shown to the admin who approves)", reason) : null,
       el("p", { class: "muted small" },
-        "Directives: @engagement <reference>, @expires <YYYY-MM-DD> [+HH:MM], " +
-        "@window [Mon-Fri|daily] HH:MM-HH:MM [+HH:MM], @activity passive|scan|active. " +
+        "Directives: @engagement <reference>, @expires <YYYY-MM-DD> [zone], " +
+        "@window [Mon-Fri|daily] HH:MM-HH:MM [zone], @activity passive|scan|active. " +
+        "A zone is UTC (default), an offset (+07:00) or an IANA name (Europe/Berlin). " +
         "Only scan what you own or are authorised in writing to test."),
       el("div", { class: "toolbar" }, button, isNew ? null : removeButton("/admin/scopes/" + encodeURIComponent(name), "Scope " + name),
         el("a", { href: "#/settings" }, "Cancel")));

@@ -292,8 +292,9 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
   - Còn lại: người có quyền ghi DB vẫn dựng lại được *cả* chuỗi — phải lưu **mã băm đầu chuỗi**
     (in ra bởi `--verify`) ở nơi họ không sửa được (ticket, email cho khách hàng, máy chủ log);
     chưa có chữ ký số hay gửi tự động đi đâu. Người chạy lấy từ hệ điều hành, không có xác thực
-    (→ web app có đăng nhập, GĐ 3). Khung giờ dùng độ lệch UTC cố định, không theo múi giờ có
-    giờ mùa hè.
+    (→ web app có đăng nhập, GĐ 3). ~~Khung giờ dùng độ lệch UTC cố định, không theo múi giờ
+    có giờ mùa hè~~ (✅ `feat/window-timezones`: `@window` / `@expires` nhận tên múi giờ IANA,
+    theo giờ mùa hè; tên lạ bị từ chối).
   - Dẫn chứng: `scan_run` chỉ lưu `target`, `started_at`, `finished_at`. Không biết lần quét
     đó dùng file scope nào (nội dung lúc đó ra sao), ai chạy, theo giấy phép / đợt kiểm thử
     nào. Scope cũng không có khung giờ được phép quét.
