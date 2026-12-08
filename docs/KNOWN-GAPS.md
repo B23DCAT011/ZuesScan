@@ -264,8 +264,12 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
     vẹn), sau khi **sao lưu** DB cũ ra `<db>.v<N>.bak`, và kiểm `PRAGMA foreign_key_check`
     trước khi commit. DB do bản ZuesScan mới hơn ghi thì từ chối mở. CLI mở DB **trước** khi
     quét. Đã kiểm bằng cách migrate một DB v1 thật.
-  - Còn lại: `service` chưa có ràng buộc `UNIQUE (asset_id, port, protocol)`; bản sao lưu
-    không tự dọn.
+  - ✅ **`fix/service-unique`** (schema v24): `service` có ràng buộc `UNIQUE (asset_id, port,
+    protocol)` — một cổng của một máy là một dòng. DB cũ đang có cùng cổng hai lần thì giữ dòng
+    đầu, finding trỏ vào bản sao được chuyển sang dòng được giữ; plugin báo một cổng hai lần thì
+    giữ lần đầu và ghi cảnh báo, không làm hỏng cả run. Bản sao lưu của migration
+    (`<db>.v<N>.bak`) chỉ giữ 2 bản mới nhất, bản cũ hơn bị xoá sau khi nâng cấp thành công
+    (`KEEP_MIGRATION_BACKUPS`); file của DB khác không bị đụng tới.
 - [x] **G16. `Asset.ip` không bao giờ được điền.** (sửa cùng G1) ✅ F5: plugin nmap điền từ
   `<address addrtype="ipv4|ipv6">`.
 - [x] **G21. Không có dấu vết kiểm toán về uỷ quyền.** (từ Bài 3)

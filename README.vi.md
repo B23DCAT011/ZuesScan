@@ -552,7 +552,8 @@ Cần cài `nmap` trên PATH. Mỗi lần quét được lưu thành một *run*
 phiên bản của từng scanner đã chạy.
 
 Database có số phiên bản schema. Mở một DB cũ thì ZuesScan tự nâng cấp, sau khi sao lưu
-bản cũ ra `<db>.v<N>.bak`; DB do bản ZuesScan mới hơn tạo ra thì từ chối mở.
+bản cũ ra `<db>.v<N>.bak` (chỉ giữ 2 bản mới nhất, bản cũ hơn được xoá sau khi nâng cấp
+thành công); DB do bản ZuesScan mới hơn tạo ra thì từ chối mở.
 
 CVE được khớp theo CPE và **dải phiên bản** (dữ liệu kiểu NVD), sau khi tách version nmap
 báo về (`7.4p1 Debian 10+deb9u7` → bản upstream 7.4). Mỗi lỗi có **độ tin cậy**: `tentative`

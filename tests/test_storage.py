@@ -682,3 +682,108 @@ def test_services_switch_a_restored_database_back_to_wal(tmp_path: Path) -> None
     assert prefer_wal(tmp_path / "test.db") == "wal"
     assert prefer_wal(tmp_path / "none-yet.db") is None
     assert not (tmp_path / "none-yet.db").exists()  # never created by a service's start
+
+
+# --- one row per port (G15) -----------------------------------------------------------
+
+
+def _db_at(path: Path, version: int) -> sqlite3.Connection:
+    """A database built by the migrations up to `version`, as that ZuesScan left it."""
+    from zues_scan.storage import _MIGRATIONS
+
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at TEXT)")
+    for v in range(1, version + 1):
+        for statement in _MIGRATIONS[v]:
+            conn.execute(statement)
+        conn.execute("INSERT INTO schema_version VALUES (?, 'then')", (v,))
+    conn.commit()
+    return conn
+
+
+def test_a_port_reported_twice_is_stored_once(tmp_path: Path) -> None:
+    twice = Service(port=22, name="ssh", product="Dropbear")
+    run = _make_run()
+    run.assets[0].services.append(twice)
+
+    with _store(tmp_path) as store:
+        run_id = store.save_run(run)
+        loaded = store.load_run(run_id)
+    assert loaded is not None
+    (asset,) = loaded.assets
+    assert [(s.port, s.product) for s in asset.services] == [(22, "OpenSSH")]  # the first
+    assert asset.findings[0].service is not None
+
+
+def test_the_database_holds_one_row_per_port(tmp_path: Path) -> None:
+    with _store(tmp_path) as store:
+        store.save_run(_make_run())
+        asset_id = store._conn.execute("SELECT id FROM asset").fetchone()["id"]
+        with pytest.raises(sqlite3.IntegrityError):
+            store._conn.execute(
+                "INSERT INTO service (asset_id, port, protocol, state) "
+                "VALUES (?, 22, 'tcp', 'open')",
+                (asset_id,),
+            )
+        # The same port over UDP is another service.
+        store._conn.execute(
+            "INSERT INTO service (asset_id, port, protocol, state) VALUES (?, 22, 'udp', 'open')",
+            (asset_id,),
+        )
+
+
+def test_migration_keeps_the_first_of_a_port_stored_twice(tmp_path: Path) -> None:
+    db = tmp_path / "v23.db"
+    conn = _db_at(db, 23)
+    conn.execute(
+        "INSERT INTO scan_run (id, target, status, started_at, finished_at) "
+        "VALUES (1, 'scanme.lab', 'completed', 'a', 'b')"
+    )
+    conn.execute("INSERT INTO asset (id, run_id, host, ip) VALUES (1, 1, 'scanme.lab', '10.0.0.5')")
+    conn.executemany(
+        "INSERT INTO service (id, asset_id, port, protocol, state, product) "
+        "VALUES (?, 1, ?, ?, 'open', ?)",
+        [(4, 22, "tcp", "OpenSSH"), (5, 22, "tcp", "copy"), (6, 22, "udp", None)],
+    )
+    conn.execute(
+        "INSERT INTO finding (asset_id, title, severity, fingerprint, service_id) "
+        "VALUES (1, 'on the copy', 'medium', 'v2:x', 5)"
+    )
+    conn.commit()
+    conn.close()
+
+    with Storage(db) as store:
+        rows = store._conn.execute("SELECT id, protocol FROM service ORDER BY id").fetchall()
+        assert [(r["id"], r["protocol"]) for r in rows] == [(4, "tcp"), (6, "udp")]
+        finding = store._conn.execute("SELECT service_id FROM finding").fetchone()
+        assert finding["service_id"] == 4  # moved to the kept row, not lost
+
+
+def test_a_migration_keeps_only_the_newest_copies(tmp_path: Path) -> None:
+    from zues_scan.storage import KEEP_MIGRATION_BACKUPS
+
+    db = tmp_path / "old.db"
+    _db_at(db, 23).close()
+    for version in (9, 17, 21):  # copies earlier upgrades left behind
+        (tmp_path / f"old.db.v{version}.bak").write_bytes(b"old")
+    other = tmp_path / "other.db.v3.bak"  # another database's copy: not ours to remove
+    other.write_bytes(b"other")
+    (tmp_path / "old.db.v5.bak.keep").write_bytes(b"not a copy's name")
+
+    with Storage(db) as store:
+        assert store.backup_path == f"{db}.v23.bak"
+
+    left = sorted(p.name for p in tmp_path.glob("old.db.v*.bak"))
+    assert KEEP_MIGRATION_BACKUPS == 2
+    assert left == ["old.db.v21.bak", "old.db.v23.bak"]
+    assert other.exists()
+    assert (tmp_path / "old.db.v5.bak.keep").exists()
+
+
+def test_opening_a_current_database_removes_no_copy(tmp_path: Path) -> None:
+    db = tmp_path / "now.db"
+    Storage(db).close()
+    for version in (1, 2, 3):
+        (tmp_path / f"now.db.v{version}.bak").write_bytes(b"old")
+    Storage(db).close()
+    assert len(list(tmp_path.glob("now.db.v*.bak"))) == 3

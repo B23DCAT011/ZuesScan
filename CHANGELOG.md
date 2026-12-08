@@ -200,6 +200,11 @@ section of a version as its release notes, so every tag needs one.
   expires.
 
 ### Fixed
+- A host's port is one service row (schema v24, `UNIQUE (asset_id, port, protocol)`): a
+  plugin that reports a port twice keeps its first report (with a warning) instead of
+  storing it twice; an older database that holds a port twice keeps its first row, and a
+  finding on the removed copy moves to it. Database upgrades keep only the two newest
+  `<db>.v<N>.bak` copies (G15).
 - The Windows launcher's icon, read by .NET (the token window's title bar, the tray), was
   random pixels: `.ico` entries below 256 px were PNGs, which the shell reads but
   `System.Drawing.Icon` does not. They are 32-bit bitmaps now, drawn from the canvas's
