@@ -522,9 +522,16 @@ File scope có thể ghi điều khoản của giấy phép, ZuesScan sẽ tuân
 @engagement PT-2026-014, ký 2026-11-01 với ACME IT   # ghi vào mỗi run
 @expires 2026-12-31 +07:00                           # sau ngày này: từ chối quét
 @window Mon-Fri 22:00-06:00 +07:00                   # chỉ quét trong khung giờ này
+@window Sat 09:00-12:00 Europe/Berlin                # giờ hành chính của khách ở Đức
 @activity active                                     # cho phép kiểm tra khai thác (nuclei)
 10.0.0.0/24
 ```
+
+Múi giờ của `@expires` / `@window` là UTC (mặc định), một độ lệch cố định (`+07:00`) hoặc **tên
+IANA** (`Europe/Berlin`, `America/New_York`). Với khách ở nơi có giờ mùa hè, dùng tên: độ lệch cố
+định sẽ lệch một tiếng suốt nửa năm. Windows cần gói dữ liệu múi giờ (`pip install tzdata`, đã có
+sẵn trong bản `[server]` và image Docker); tên mà máy không biết thì bị từ chối, không bao giờ
+ngầm hiểu là UTC.
 
 `@activity` là mức chủ động tối đa giấy phép cho phép: `passive` (chỉ hỏi nguồn công khai),
 `scan` (quét cổng, nhận diện dịch vụ — **mặc định**), `active` (gửi request khai thác: nuclei).
