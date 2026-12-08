@@ -19,8 +19,11 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
     không thì là IP; host up mà không có cổng mở vẫn là một asset. Orchestrator gộp báo cáo
     của nhiều plugin về cùng một máy (so IP; thiếu IP thì so tên). CLI in theo từng host.
     Đã kiểm với nmap thật: `127.0.0.0/30` → 4 asset riêng.
-  - Còn lại: tên PTR và trường hợp một máy nhiều hostname chưa được lưu (→ D1, làm cùng
-    kho tài sản). Host được trả về chưa được kiểm lại với scope (→ F6).
+  - Còn lại: ~~tên PTR và trường hợp một máy nhiều hostname chưa được lưu~~ (✅ nhiều tên:
+    `Asset.names`, từ `feat/plugin-subfinder`; ✅ PTR: `feat/ptr-names`, schema v25 `asset.ptr` —
+    chỉ để hiển thị, không bao giờ dùng để quét / kiểm scope / làm virtual host vì chủ IP tự ghi
+    nó; lọc theo dạng tên miền, tối đa 10). ~~Host được trả về chưa được kiểm lại với scope~~
+    (✅ F6).
   - Dẫn chứng: `orchestrator.py` tạo một `Asset(host=target)` duy nhất; `NmapPlugin.parse_xml()`
     duyệt mọi `<host>` nhưng bỏ địa chỉ, trả về một danh sách `Service` phẳng.
   - Hậu quả: quét `10.0.0.0/24` ra một "máy" tên `10.0.0.0/24`; không biết cổng nào của máy
