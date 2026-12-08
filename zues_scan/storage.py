@@ -23,8 +23,10 @@ which is logged. Writers still take turns; a busy database is waited on for up t
 
 from __future__ import annotations
 
+import glob
 import json
 import logging
+import re
 import sqlite3
 import zlib
 from collections.abc import Callable
@@ -55,7 +57,11 @@ log = logging.getLogger(__name__)
 
 # The schema version this code reads and writes. Bump it together with a new entry
 # in `_MIGRATIONS`; never edit a migration that has already shipped.
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
+
+# How many copies a migration leaves next to the database (`<db>.v<N>.bak`): the
+# newest ones; older copies are removed once a migration has succeeded (G15).
+KEEP_MIGRATION_BACKUPS = 2
 
 # How long a writer waits for another to finish before "database is locked".
 BUSY_SECONDS = 15.0
@@ -650,6 +656,28 @@ _V22 = (
 # ([[notify.routes]]). One row per destination, delivered and retried on its own.
 _V23 = ("ALTER TABLE alert_outbox ADD COLUMN destination TEXT",)
 
+# Version 24: one row per port of a host (G15): `service` is UNIQUE on (asset_id, port,
+# protocol). A database that already holds the same port twice keeps its first row; a
+# finding that pointed at a removed copy points at the kept row instead.
+_V24 = (
+    """
+    UPDATE finding SET service_id = (
+        SELECT MIN(kept.id) FROM service AS dup
+        JOIN service AS kept ON kept.asset_id = dup.asset_id
+            AND kept.port = dup.port AND kept.protocol = dup.protocol
+        WHERE dup.id = finding.service_id
+    )
+    WHERE service_id IS NOT NULL
+    """,
+    """
+    DELETE FROM service WHERE id NOT IN (
+        SELECT MIN(id) FROM service GROUP BY asset_id, port, protocol
+    )
+    """,
+    "DROP INDEX idx_service_asset",  # the unique index leads with asset_id: it serves both
+    "CREATE UNIQUE INDEX idx_service_asset_port ON service(asset_id, port, protocol)",
+)
+
 _MIGRATIONS: dict[int, tuple[str, ...]] = {
     1: _V1,
     2: _V2,
@@ -674,6 +702,7 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
     21: _V21,
     22: _V22,
     23: _V23,
+    24: _V24,
 }
 
 
@@ -699,6 +728,7 @@ class Storage:
             before = self.schema_version()
             if self._migrate():
                 self.use_wal()  # written anyway: created or upgraded
+                self._prune_backups()
             self._conn.execute("PRAGMA foreign_keys = ON")
             if 0 < before < 11 <= SCHEMA_VERSION:
                 self.rebuild_inventory()  # runs stored before the inventory existed
@@ -816,6 +846,32 @@ class Storage:
         finally:
             target.close()
         self.backup_path = backup_path
+
+    def _prune_backups(self) -> list[Path]:
+        """Remove the migration copies beyond the newest `KEEP_MIGRATION_BACKUPS`; those removed.
+
+        Called once a migration has succeeded: the copy it just made is the newest. Only
+        files named like this database's copies are touched (`<db>.v<N>.bak`).
+        """
+        if self.path == ":memory:":
+            return []
+        db = Path(self.path)
+        pattern = re.compile(re.escape(db.name) + r"\.v(\d+)\.bak")
+        copies = sorted(
+            (int(m.group(1)), f)
+            for f in db.parent.glob(f"{glob.escape(db.name)}.v*.bak")
+            if (m := pattern.fullmatch(f.name))
+        )
+        removed = []
+        for _, old in copies[: max(0, len(copies) - KEEP_MIGRATION_BACKUPS)]:
+            try:
+                old.unlink()
+            except OSError as exc:
+                log.warning("cannot remove old database copy %s: %s", old, exc)
+                continue
+            log.info("removed old database copy %s", old, extra={"event": "db.backup_pruned"})
+            removed.append(old)
+        return removed
 
     # --- writing -----------------------------------------------------------------------
 
@@ -1819,6 +1875,16 @@ class Storage:
         """Insert the services of one asset; return the row id of each (port, protocol)."""
         ids: dict[tuple[int, str], int] = {}
         for s in services:
+            if (s.port, s.protocol) in ids:
+                # One port is one service (the table is UNIQUE on it): a plugin that reports
+                # it twice keeps its first report, not the whole run refused.
+                log.warning(
+                    "port %d/%s reported twice on one host; keeping the first",
+                    s.port,
+                    s.protocol,
+                    extra={"event": "run.duplicate_service"},
+                )
+                continue
             cur = self._conn.execute(
                 "INSERT INTO service "
                 "(asset_id, port, protocol, state, name, product, version, cpe, banner, web, "
