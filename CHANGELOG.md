@@ -7,6 +7,9 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- SARIF reports are checked in the tests against OASIS's own SARIF 2.1.0 JSON schema
+  (errata 01, a pinned copy in `tests/data`), not only by shape (G18); `jsonschema` joins
+  the `dev` extra.
 - `@window` and `@expires` in a scope take an IANA time zone (`@window Mon-Fri 09:00-17:00
   Europe/Berlin`) besides UTC and fixed offsets, so a window on a client's office hours
   follows daylight saving instead of being an hour off for half the year (G21). A zone this

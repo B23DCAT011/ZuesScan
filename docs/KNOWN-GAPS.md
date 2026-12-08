@@ -689,8 +689,10 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
     CVSS, vị trí `tcp://host:port`, fingerprint của ZuesScan trong `partialFingerprints` (để công
     cụ khác nhận ra cùng một lỗi qua các lần quét), và ưu tiên / độ tin cậy / EPSS / KEV / trạng
     thái vòng đời. ~~Báo cáo chưa so sánh hai run~~ (✅ `feat/diff`: mục "Changes").
-  - Còn lại: SARIF mới được kiểm theo cấu trúc trong test, chưa chạy validator theo JSON schema
-    chính thức, cũng chưa thử import vào DefectDojo thật. Mỗi báo cáo
+  - ✅ **`test/sarif-schema`**: test kiểm báo cáo SARIF bằng **JSON schema chính thức của OASIS**
+    (2.1.0 errata 01, bản sao ghim SHA-256 trong `tests/data`) — run có finding đủ loại, IPv6, run
+    thất bại, host không mở cổng; báo cáo thật từ lần quét nmap thật cũng hợp lệ.
+  - Còn lại: chưa thử import vào DefectDojo / GitHub code scanning thật. Mỗi báo cáo
     nặng ~470 KB vì nhúng nguyên Cytoscape.js. Host được nhóm theo /24 (/64) vì từ ngoài không
     thấy subnet mask thật.
 - [x] **G19. Dùng `print`, chưa có logging.** Sửa: module `logging`, cờ `--verbose`.
