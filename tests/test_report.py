@@ -8,6 +8,7 @@ import json
 import re
 from html.parser import HTMLParser
 from importlib import resources
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,7 +17,9 @@ from zues_scan.orchestrator import RunStatus, ScanRun
 from zues_scan.report import render_html, report_model
 from zues_scan.report.graph import build_graph, network_of
 from zues_scan.report.html import json_for_html
-from zues_scan.schema import Asset, Finding, Hop, Service, Severity
+from zues_scan.schema import Asset, Confidence, Finding, Hop, Service, Severity
+
+DATA = Path(__file__).parent / "data"
 
 CYTOSCAPE_SHA256 = "081591ab735b2b6a3b31a3c60f8f3a3e2fee8c92939e0c7820ad1208571b6cd8"
 
@@ -363,6 +366,73 @@ def test_sarif_follows_the_2_1_0_structure() -> None:
     assert loose["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "tcp://10.0.0.5"
     assert run["invocations"][0]["executionSuccessful"] is True
     assert run["automationDetails"]["id"] == "zues/10.0.0.0/24/run-4"
+
+
+# OASIS's schema, errata 01 (docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/), as
+# published in oasis-tcs/sarif-spec; its SHA-256 pins the copy the tests read.
+SARIF_SCHEMA_SHA256 = "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e"
+
+
+def _sarif_validator() -> Any:
+    import jsonschema
+
+    path = DATA / "sarif-schema-2.1.0.json"
+    raw = path.read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == SARIF_SCHEMA_SHA256
+    schema = json.loads(raw)
+    validator = jsonschema.Draft4Validator  # the schema's own "$schema"
+    validator.check_schema(schema)
+    return validator(schema, format_checker=validator.FORMAT_CHECKER)
+
+
+def _sarif_problems(sarif: dict[str, Any]) -> list[str]:
+    validator = _sarif_validator()
+    # Through JSON, as a file would be read: tuples become lists, keys strings.
+    document = json.loads(json.dumps(sarif))
+    return [
+        f"{'/'.join(map(str, e.absolute_path))}: {e.message}"
+        for e in validator.iter_errors(document)
+    ]
+
+
+def test_sarif_is_valid_against_the_oasis_schema() -> None:
+    from zues_scan.report.sarif import to_sarif
+
+    assets = _assets()
+    assets[0].findings[0].confidence = Confidence.CONFIRMED
+    assets[0].findings[0].rule_id = "nuclei:CVE-2018-15473@scanme.lab"
+    assets[0].findings[0].evidence = "matched at tcp://10.0.0.5:22"
+    assets[0].findings[1].cvss_score = 7.7
+    assets[0].findings[1].cvss_vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+    assets[0].findings[1].cwe = ("CWE-193",)
+    assets[0].findings[1].kev_added = "2026-01-15"
+    assets[0].findings[1].epss = 0.42
+    model = report_model(_run(assets), 4, statuses={assets[0].findings[1].fingerprint: "open"})
+    assert _sarif_problems(to_sarif(model)) == []
+
+
+def test_sarif_of_odd_runs_is_valid_too() -> None:
+    from zues_scan.report.sarif import to_sarif
+
+    f = _finding(SSH, "CVE-2018-15473", Severity.MEDIUM, "2001:db8::5")
+    ipv6 = Asset(host="2001:db8::5", ip="2001:db8::5", services=[SSH], findings=[f])
+    failed = _run([])
+    failed.status, failed.error = RunStatus.FAILED, "nmap timed out"
+    nothing = _run([Asset(host="10.0.0.9", ip="10.0.0.9")])  # a live host, nothing open
+    for i, run in enumerate([_run([ipv6]), failed, nothing], start=1):
+        assert _sarif_problems(to_sarif(report_model(run, i))) == [], run.target
+
+
+def test_the_schema_check_does_catch_a_broken_report() -> None:
+    """The validator really checks: a result without its message is refused."""
+    from zues_scan.report.sarif import to_sarif
+
+    sarif = to_sarif(report_model(_run(_assets()), 4))
+    del sarif["runs"][0]["results"][0]["message"]
+    sarif["runs"][0]["results"][1]["level"] = "critical"
+    problems = _sarif_problems(sarif)
+    assert any("'message' is a required property" in p for p in problems)
+    assert any("critical" in p for p in problems)
 
 
 def test_sarif_of_ipv6_and_of_a_failed_run() -> None:
