@@ -167,6 +167,14 @@ def test_first_traced_route_wins() -> None:
     assert asset.route == first
 
 
+def test_reverse_dns_survives_a_merge_and_never_names_the_host() -> None:
+    ports = FakePlugin([lab_asset(Service(port=22))])  # no reverse DNS from this tool
+    nmap = FakePlugin([Asset(host="10.0.0.5", ip="10.0.0.5", ptr=["web01.internal"])])
+    (asset,) = _orch([ports, nmap]).run("scanme.lab").assets
+    assert asset.ptr == ["web01.internal"]
+    assert asset.host == "scanme.lab" and "web01.internal" not in asset.names
+
+
 def test_assets_without_ip_are_matched_by_name() -> None:
     first = FakePlugin([Asset(host="scanme.lab")])
     second = FakePlugin([Asset(host="scanme.lab", ip="10.0.0.5")])

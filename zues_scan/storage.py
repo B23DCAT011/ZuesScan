@@ -57,7 +57,7 @@ log = logging.getLogger(__name__)
 
 # The schema version this code reads and writes. Bump it together with a new entry
 # in `_MIGRATIONS`; never edit a migration that has already shipped.
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 
 # How many copies a migration leaves next to the database (`<db>.v<N>.bak`): the
 # newest ones; older copies are removed once a migration has succeeded (G15).
@@ -678,6 +678,9 @@ _V24 = (
     "CREATE UNIQUE INDEX idx_service_asset_port ON service(asset_id, port, protocol)",
 )
 
+# Version 25: a host's reverse-DNS (PTR) names, as a JSON list (G1): shown, never scanned.
+_V25 = ("ALTER TABLE asset ADD COLUMN ptr TEXT NOT NULL DEFAULT '[]'",)
+
 _MIGRATIONS: dict[int, tuple[str, ...]] = {
     1: _V1,
     2: _V2,
@@ -703,6 +706,7 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
     22: _V22,
     23: _V23,
     24: _V24,
+    25: _V25,
 }
 
 
@@ -923,8 +927,8 @@ class Storage:
             self._insert_outputs(run_id, run.raw_outputs)
             for asset in run.assets:
                 cur = self._conn.execute(
-                    "INSERT INTO asset (run_id, host, ip, names) VALUES (?, ?, ?, ?)",
-                    (run_id, asset.host, asset.ip, json.dumps(asset.names)),
+                    "INSERT INTO asset (run_id, host, ip, names, ptr) VALUES (?, ?, ?, ?, ?)",
+                    (run_id, asset.host, asset.ip, json.dumps(asset.names), json.dumps(asset.ptr)),
                 )
                 asset_id = int(cur.lastrowid or 0)
                 service_ids = self._insert_services(asset_id, asset.services)
@@ -2051,9 +2055,14 @@ class Storage:
 
         services_by_id: dict[int, Service] = {}
         for a in self._conn.execute(
-            "SELECT id, host, ip, names FROM asset WHERE run_id = ? ORDER BY id", (run_id,)
+            "SELECT id, host, ip, names, ptr FROM asset WHERE run_id = ? ORDER BY id", (run_id,)
         ).fetchall():
-            asset = Asset(host=a["host"], ip=a["ip"], names=list(json.loads(a["names"] or "[]")))
+            asset = Asset(
+                host=a["host"],
+                ip=a["ip"],
+                names=list(json.loads(a["names"] or "[]")),
+                ptr=list(json.loads(a["ptr"] or "[]")),
+            )
             for s in self._conn.execute(
                 "SELECT id, port, protocol, state, name, product, version, cpe, banner, web, "
                 "vhosts FROM service WHERE asset_id = ? ORDER BY id",

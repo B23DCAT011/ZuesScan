@@ -337,7 +337,7 @@
     pairs.forEach(function (p) {
       if (p[1] === null || p[1] === undefined || p[1] === "") return;
       dl.appendChild(el("dt", null, p[0]));
-      dl.appendChild(el("dd", { class: p[2] || null }, p[1]));
+      dl.appendChild(el("dd", { class: p[2] || null, title: p[3] || null }, p[1]));
     });
     return dl;
   }
@@ -425,6 +425,7 @@
       details.appendChild(el("h3", null, host.host));
       details.appendChild(kv([
         ["address", host.ip], ["names", (host.names || []).join(", ")],
+        ["reverse DNS", (host.ptr || []).join(", "), "mono", "PTR names: set by whoever owns the address; shown, never scanned"],
         ["open ports", host.services.length],
         ["findings", host.findings.length],
         ["route", host.route.length ? host.route.map(function (h) { return h.ip || "?"; })

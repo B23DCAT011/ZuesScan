@@ -87,6 +87,8 @@ def _print_summary(run: ScanRun, run_id: int, db_path: str) -> None:
         print(f"\n  {label}")
         if len(asset.names) > 1:
             print(f"    names: {', '.join(asset.names)}")
+        if asset.ptr:
+            print(f"    reverse DNS: {', '.join(asset.ptr)}  (the address owner's, not verified)")
         if asset.route:
             print(f"    route: {_route_line(asset)}")
         if not asset.services:

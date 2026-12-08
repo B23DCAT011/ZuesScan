@@ -83,6 +83,7 @@ class FakePlugin:
                 services=list(a.services),
                 findings=list(a.findings),
                 route=list(a.route),
+                ptr=list(a.ptr),
             )
             for a in self._assets
         ]

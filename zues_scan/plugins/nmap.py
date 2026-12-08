@@ -39,6 +39,13 @@ from zues_scan.scope import Activity
 
 log = logging.getLogger(__name__)
 
+# Reverse-DNS names kept per host, and what one must look like: labels of letters, digits,
+# hyphens and underscores (seen in real PTR records), dot-separated.
+MAX_PTR = 10
+_DNS_NAME = re.compile(
+    r"(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?"
+)
+
 # nmap was told it may open raw sockets (root, NMAP_PRIVILEGED, a file capability) but
 # the system said no: say how to give it that right instead of leaving "QUITTING!".
 _NO_RAW_SOCKET = re.compile(
@@ -279,9 +286,11 @@ class NmapPlugin:
                 Asset(
                     # Name the asset the way the user asked for it; in an IP or
                     # range scan, the IP is the name. Reverse-DNS (PTR) names are
-                    # not used: whoever owns the IP controls them.
+                    # not used as names: whoever owns the IP controls them; they are
+                    # kept apart, as a hint for the reader.
                     host=hostname or ip,
                     ip=ip,
+                    ptr=NmapPlugin._ptr(host),
                     # A live host with nothing open is still a result worth keeping.
                     services=NmapPlugin._services(host),
                     route=NmapPlugin._route(host),
@@ -315,6 +324,22 @@ class NmapPlugin:
                 name=hop.get("host") or None,
             )
         return [hops[ttl] for ttl in sorted(hops)]
+
+    @staticmethod
+    def _ptr(host: ET.Element) -> list[str]:
+        """The reverse-DNS names nmap found for one `<host>`: lower case, without the final
+        dot, only what looks like a DNS name (the address's owner writes them), at most
+        `MAX_PTR`."""
+        names: list[str] = []
+        for entry in host.findall("hostnames/hostname"):
+            if entry.get("type") != "PTR":
+                continue  # "user": the name we were asked to scan, already the asset's
+            name = (entry.get("name") or "").strip().rstrip(".").lower()
+            if _DNS_NAME.fullmatch(name) and len(name) <= 253 and name not in names:
+                names.append(name)
+            if len(names) == MAX_PTR:
+                break
+        return names
 
     @staticmethod
     def _ip(host: ET.Element) -> str | None:

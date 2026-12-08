@@ -486,3 +486,38 @@ def test_ipv6_only_target_uses_dash_6(monkeypatch: pytest.MonkeyPatch) -> None:
     (asset,) = NmapPlugin().scan(target).assets
     assert asset.ip == "2001:db8::5"
     assert commands[0][1] == "-6"
+
+
+# --- reverse DNS (G1) ----------------------------------------------------------------------
+
+
+def test_reverse_dns_names_are_kept_apart_from_the_host_s_names() -> None:
+    web01, quiet = NmapPlugin.parse_xml(TWO_HOSTS)
+    assert web01.ptr == ["web01.internal"]
+    assert web01.host == "10.0.0.5" and web01.names == []  # not a name to scan by
+    assert quiet.ptr == []
+
+
+def _with_hostnames(entries: str) -> str:
+    return (
+        '<nmaprun><host><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/>'
+        f"<hostnames>{entries}</hostnames></host></nmaprun>"
+    )
+
+
+def test_reverse_dns_names_are_cleaned_and_bounded() -> None:
+    xml = _with_hostnames(
+        '<hostname name="scanme.lab" type="user"/>'  # the name we were asked for
+        '<hostname name="Mail01.Corp.Example." type="PTR"/>'
+        '<hostname name="mail01.corp.example" type="PTR"/>'  # the same, once
+        '<hostname name="_dmarc-x.example" type="PTR"/>'
+        '<hostname name="evil.example; rm -rf /" type="PTR"/>'  # the owner writes these
+        '<hostname name="&lt;script&gt;" type="PTR"/>'
+        '<hostname name="" type="PTR"/>'
+        + "".join(f'<hostname name="h{i}.example" type="PTR"/>' for i in range(20))
+    )
+    (asset,) = NmapPlugin.parse_xml(xml, hostname="scanme.lab")
+    assert asset.host == "scanme.lab"
+    assert asset.ptr[:2] == ["mail01.corp.example", "_dmarc-x.example"]
+    assert len(asset.ptr) == 10  # MAX_PTR
+    assert not any(c in "".join(asset.ptr) for c in " ;<>/")
