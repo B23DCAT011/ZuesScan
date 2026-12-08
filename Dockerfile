@@ -10,10 +10,15 @@
 # repository, nuclei / subfinder / templates are release files pinned by SHA-256
 # (zues_scan/data/tools.lock, the same file `zues tools install` uses; regenerated with
 # python -m zues_scan.tools update). Nothing else is fetched.
-ARG PYTHON_IMAGE=python:3.13-slim-trixie@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+#
+# The base image is named once, on a plain FROM line, so that Dependabot can propose its
+# new digest (.github/dependabot.yml: the same tag's rebuilds, e.g. Debian security fixes).
+
+# --- the base every stage starts from ----------------------------------------------------------
+FROM python:3.13-slim-trixie@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS base
 
 # --- build ZuesScan's wheel (pure Python) ----------------------------------------------------
-FROM ${PYTHON_IMAGE} AS build
+FROM base AS build
 WORKDIR /src
 COPY docker/build.lock docker/build.lock
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r docker/build.lock
@@ -22,7 +27,7 @@ COPY zues_scan ./zues_scan
 RUN pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheels .
 
 # --- nuclei, subfinder, nuclei-templates: release files, checked against the lock -----------
-FROM ${PYTHON_IMAGE} AS tools
+FROM base AS tools
 ARG TARGETARCH
 # Run as a plain script: zues_scan/tools.py needs only the standard library.
 COPY zues_scan/tools.py zues_scan/data/tools.lock /src/
@@ -30,7 +35,7 @@ RUN python /src/tools.py install --lock /src/tools.lock --bin /out/bin \
       --templates /out/nuclei-templates --platform "linux-${TARGETARCH:-amd64}"
 
 # --- the image ----------------------------------------------------------------------------------
-FROM ${PYTHON_IMAGE}
+FROM base
 LABEL org.opencontainers.image.title="ZuesScan" \
       org.opencontainers.image.description="Recon orchestrator and vulnerability management" \
       org.opencontainers.image.source="https://github.com/B23DCAT011/reconkit" \
