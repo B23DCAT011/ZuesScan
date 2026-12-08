@@ -38,3 +38,12 @@ profile = "standard"
 # [notify]
 # webhook = "https://hooks.slack.com/services/..."
 # min_priority = "P2"
+
+# Where P2 and P3 start, if your risk policy differs from ZuesScan's defaults (shown).
+# Every finding is re-ranked with them, old runs too; CISA KEV stays P1. Without this
+# table: the ZUES_PRIORITY_* variables, else the defaults.
+# [priority]
+# epss_high = 0.10                       # P2 from this EPSS probability (0-1) ...
+# cvss_high = 9.0                        # ... or this CVSS score
+# epss_medium = 0.01                     # P3
+# cvss_medium = 7.0

@@ -199,7 +199,10 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
     rồi CVSS"): P1 có trong KEV; P2 EPSS ≥ 10 % hoặc CVSS ≥ 9; P3 EPSS ≥ 1 % hoặc CVSS ≥ 7;
     P4 còn lại. CLI và báo cáo sắp theo ưu tiên và nói lý do. Kiểm với dữ liệu thật: MySQL 8.0.37
     trên máy dev khớp 61 CVE, 2 cái P3 (EPSS ~1 %), còn lại P4.
-  - Còn lại: ngưỡng EPSS / CVSS là lựa chọn của ZuesScan, chưa cấu hình được. Chưa tính bối
+  - ✅ **`feat/priority-thresholds`**: ngưỡng EPSS / CVSS của P2 / P3 đặt được qua
+    `ZUES_PRIORITY_*` hoặc bảng `[priority]` của `service.toml` (kiểm khoảng và thứ tự trước khi
+    dùng; `zues doctor` cho biết ngưỡng đang dùng); ưu tiên tính lúc hiển thị nên áp cho cả run cũ.
+  - Còn lại: chưa tính bối
     cảnh tài sản (máy public hay nội bộ, quan trọng đến đâu) như SSVC đầy đủ. Cờ "dùng trong
     ransomware" của KEV mới chỉ hiện ở `cve show`. EPSS / KEV của run cũ không tự cập nhật.
 - [x] **G12. Fingerprint có `title`.** Sửa câu chữ title là lỗi cũ thành "lỗi mới".

@@ -39,6 +39,12 @@ x-zues: &zues
     # More places some alerts go, as JSON: [{"name": "oncall", "webhook": "https://...",
     # "min_priority": "P1"}, {"name": "acme", "webhook": "...", "targets": ["acme-*"]}]
     ZUES_NOTIFY_ROUTES: ${ZUES_NOTIFY_ROUTES:-}
+    # Where P2 / P3 start, if your risk policy differs (EPSS as 0-1 or a percentage):
+    # unset = ZuesScan's defaults, 10 % / 9.0 and 1 % / 7.0.
+    ZUES_PRIORITY_EPSS_HIGH: ${ZUES_PRIORITY_EPSS_HIGH:-}
+    ZUES_PRIORITY_CVSS_HIGH: ${ZUES_PRIORITY_CVSS_HIGH:-}
+    ZUES_PRIORITY_EPSS_MEDIUM: ${ZUES_PRIORITY_EPSS_MEDIUM:-}
+    ZUES_PRIORITY_CVSS_MEDIUM: ${ZUES_PRIORITY_CVSS_MEDIUM:-}
     # on: a scope change in the dashboard needs a second admin's approval (D12).
     ZUES_SCOPE_APPROVAL: ${ZUES_SCOPE_APPROVAL:-off}
     # Third-party plugins the service may load (D14), as `zues plugins --pin NAME` prints

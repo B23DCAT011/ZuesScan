@@ -7,6 +7,12 @@ section of a version as its release notes, so every tag needs one.
 ## [Unreleased]
 
 ### Added
+- Priority thresholds a team sets (G11): where P2 and P3 start, by EPSS and CVSS, from the
+  `ZUES_PRIORITY_EPSS_HIGH`, `_CVSS_HIGH`, `_EPSS_MEDIUM`, `_CVSS_MEDIUM` variables (EPSS as
+  0-1 or a percentage) or the service's `[priority]` table, which wins; the defaults stay
+  10 % / 9.0 and 1 % / 7.0, and KEV stays P1. Priority is worked out when shown, so every
+  finding is re-ranked, old runs included. Thresholds out of range, or P3's above P2's, are
+  refused before any command runs; `zues doctor` names the ones in force.
 - A tray icon for Windows (stage 7): `launcher\windows\ZuesScan-Tray.ps1`, started by the
   ZuesScan icon after the dashboard opens (one per Compose project) and in the Start menu as
   ZuesScan Tray. A coloured dot on the logo says the state - grey (Docker or ZuesScan not
