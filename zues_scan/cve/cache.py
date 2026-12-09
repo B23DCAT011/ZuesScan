@@ -511,6 +511,9 @@ class NvdCveSource:
                 )
         return findings
 
+    def risk(self, cve: str) -> dict[str, Any]:
+        return self.cache.risk(cve)
+
 
 def refresh_kev(
     cache: CveCache,

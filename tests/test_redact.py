@@ -100,3 +100,28 @@ def test_nuclei_output_is_masked_match_by_match() -> None:
 def test_a_match_with_nothing_to_mask_is_kept_byte_for_byte() -> None:
     line = '{"template-id":"CVE-2023-48795","host":"10.0.0.5:22","matched-at":"10.0.0.5:22"}'
     assert redact.nuclei_jsonl(line + "\n") == line + "\n"
+
+
+def test_a_secret_cut_out_of_its_context_by_an_extractor_is_masked_too() -> None:
+    # git-config's extractor pulls "user:password" out of the remote's URL: the password
+    # is masked in the response (a URL with a password), so it is masked here as well.
+    config = '[remote "origin"]\n\turl = https://deploy:Acme-2026-s3cret@git.acme.lab/a.git\n'
+    hit = {
+        "template-id": "git-config",
+        "matched-at": "https://10.0.0.5:8443/.git/config",
+        "extracted-results": ["deploy:Acme-2026-s3cret", "main"],
+        "response": "HTTP/1.1 200 OK\r\n\r\n" + config,
+    }
+
+    line = redact.nuclei_jsonl(json.dumps(hit))
+
+    assert "Acme-2026-s3cret" not in line
+    masked = json.loads(line)
+    assert masked["extracted-results"] == [f"deploy:{MASK}", "main"]  # who: kept
+    assert f"https://deploy:{MASK}@git.acme.lab" in masked["response"]
+
+
+def test_secrets_lists_what_text_masks() -> None:
+    given = "url = https://bob:hunter22@x.example/ and DB_PASSWORD=letmein"
+    assert redact.secrets(given) == {"hunter22", "letmein"}
+    assert redact.secrets("nothing to see") == set()

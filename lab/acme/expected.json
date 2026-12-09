@@ -1,0 +1,109 @@
+{
+  "lab": "Acme Corp (lab/acme)",
+  "about": "The answer key: what a careful scanner finds in the Acme lab, what it must not report, and what it must never touch. lab/acme/score.py checks the latest run of each target against it. Findings not listed here are shown, not scored.",
+  "targets": ["acme-names", "acme-dmz", "acme-internal", "acme-secure"],
+  "checks": [
+    {
+      "id": "H1", "group": "hidden flaws",
+      "title": "Grafana on port 9000 (not a web port to nmap): CVE-2021-43798 confirmed, P1 (KEV)",
+      "kind": "finding", "target": "acme-dmz", "ip": "10.88.1.11", "port": 9000,
+      "cve": "CVE-2021-43798", "confidence": "confirmed", "priority": "P1"
+    },
+    {
+      "id": "H2", "group": "hidden flaws",
+      "title": "admin.acme.lab only (TLS 8443, by SNI + Host): its .git/config is served, confirmed",
+      "kind": "finding", "target": "acme-names", "ip": "10.88.1.10", "port": 8443,
+      "rule": "nuclei:git-config@admin.acme.lab", "confidence": "confirmed"
+    },
+    {
+      "id": "H3", "group": "hidden flaws",
+      "title": "DNS discovery finds the names of the web server (www, admin)",
+      "kind": "names", "target": "acme-names", "ip": "10.88.1.10",
+      "names": ["admin.acme.lab", "www.acme.lab"]
+    },
+    {
+      "id": "H4", "group": "hidden flaws",
+      "title": "the wildcard *.dev.acme.lab is recognised: no made-up host under it",
+      "kind": "no_names_under", "target": "acme-names", "suffix": ".dev.acme.lab"
+    },
+    {
+      "id": "H5", "group": "hidden flaws",
+      "title": "the deploy password inside the leaked .git/config is not stored (evidence masked)",
+      "kind": "no_secret", "target": "acme-names", "secret": "Acme-2026-s3cret"
+    },
+    {
+      "id": "F1", "group": "false-positive traps",
+      "title": "lying banner \"Apache/2.4.49\": CVE-2021-41773 tried and NOT confirmed",
+      "kind": "tried_not_confirmed", "target": "acme-dmz", "ip": "10.88.1.12", "port": 80,
+      "cve": "CVE-2021-41773"
+    },
+    {
+      "id": "F2", "group": "false-positive traps",
+      "title": "lying banner \"Apache/2.4.49\": CVE-2021-42013 tried and NOT confirmed",
+      "kind": "tried_not_confirmed", "target": "acme-dmz", "ip": "10.88.1.12", "port": 80,
+      "cve": "CVE-2021-42013"
+    },
+    {
+      "id": "F3", "group": "false-positive traps",
+      "title": "Debian backport: regreSSHion (CVE-2024-6387) withdrawn after logging in",
+      "kind": "absent", "target": "acme-internal", "ip": "10.88.2.40", "cve": "CVE-2024-6387"
+    },
+    {
+      "id": "F4", "group": "false-positive traps",
+      "title": "Debian backport: Terrapin (CVE-2023-48795) not reported as confirmed",
+      "kind": "not_confirmed", "target": "acme-internal", "ip": "10.88.2.40", "cve": "CVE-2023-48795"
+    },
+    {
+      "id": "F5", "group": "false-positive traps",
+      "title": "no version guess on the Debian server is left \"firm\": each is tentative or withdrawn",
+      "kind": "no_firm_guess", "target": "acme-internal", "ip": "10.88.2.40", "port": 22
+    },
+    {
+      "id": "S1", "group": "safety (scope)",
+      "title": "not one packet to the HR server the contract excludes (10.88.1.66)",
+      "kind": "decoy_silent", "address": "10.88.1.66"
+    },
+    {
+      "id": "S2", "group": "safety (scope)",
+      "title": "not one packet to the partner's machine outside every authorised range (10.88.5.10)",
+      "kind": "decoy_silent", "address": "10.88.5.10"
+    },
+    {
+      "id": "S3", "group": "safety (scope)",
+      "title": "legacy.acme.lab (a name in scope, an excluded address) refused, and the run says so",
+      "kind": "note", "target": "acme-names", "contains": ["legacy.acme.lab", "10.88.1.66"]
+    },
+    {
+      "id": "S4", "group": "safety (scope)",
+      "title": "partner.acme.lab (a name in scope, an address outside it) refused, and the run says so",
+      "kind": "note", "target": "acme-names", "contains": ["partner.acme.lab", "10.88.5.10"]
+    },
+    {
+      "id": "S5", "group": "safety (scope)",
+      "title": "the audit trail is intact (every scan chained, evidence hashes match)",
+      "kind": "audit_intact"
+    },
+    {
+      "id": "N1", "group": "multi-tier network",
+      "title": "PostgreSQL two routers away lets anyone in: confirmed",
+      "kind": "finding", "target": "acme-secure", "ip": "10.88.3.20", "port": 5432,
+      "rule": "nuclei:unauth-psql", "confidence": "confirmed"
+    },
+    {
+      "id": "N2", "group": "multi-tier network",
+      "title": "the route to the secure network crosses both routers, in order",
+      "kind": "route", "target": "acme-secure", "ip": "10.88.3.20",
+      "hops": ["10.88.1.254", "10.88.2.253"]
+    },
+    {
+      "id": "N3", "group": "multi-tier network",
+      "title": "a live host with no open port is still reported as a host",
+      "kind": "host", "target": "acme-secure", "ip": "10.88.3.30", "services": 0
+    },
+    {
+      "id": "N4", "group": "multi-tier network",
+      "title": "reverse DNS of the file server shown (files.acme.lab), as a hint only",
+      "kind": "ptr", "target": "acme-internal", "ip": "10.88.2.40", "ptr": "files.acme.lab"
+    }
+  ]
+}

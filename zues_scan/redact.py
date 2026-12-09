@@ -15,7 +15,10 @@ into the audit trail:
   much was left out;
 - in all text, values that look like secrets are masked: `password=...`-style pairs, bearer
   tokens and JWTs, AWS keys, PEM private keys, crypt(3) password hashes (`/etc/shadow`),
-  and the password in `scheme://user:password@host`.
+  and the password in `scheme://user:password@host`;
+- in what a nuclei template's extractor pulled out of a match, each secret found anywhere
+  in that match is masked as well: an extractor can cut it out of the context the
+  patterns above recognise (`user:password` out of a URL).
 
 What remains still shows what was sent and what came back. Masking is a best effort on
 patterns — a secret in an unusual shape can get through — and the evidence is no
@@ -36,24 +39,34 @@ _SENSITIVE_HEADER = re.compile(
     r"x-csrf-token|x-xsrf-token|.*(token|secret|passw|session|api-?key|auth).*)$",
     re.IGNORECASE,
 )
-_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+# Each pattern, its replacement, and the group that holds the secret itself (0: all).
+_PATTERNS: list[tuple[re.Pattern[str], str, int]] = [
     # PEM private keys, whole.
     (
         re.compile(
             r"-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----.*?-----END \1PRIVATE KEY-----", re.DOTALL
         ),
         f"-----BEGIN PRIVATE KEY----- {MASK} -----END PRIVATE KEY-----",
+        0,
     ),
     # JSON Web Tokens (three base64url parts, the first a JSON header).
-    (re.compile(r"\beyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]{5,}"), MASK),
+    (re.compile(r"\beyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]{5,}"), MASK, 0),
     # AWS access key ids.
-    (re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"), MASK),
+    (re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"), MASK, 0),
     # crypt(3) hashes, as in /etc/shadow: $id$salt$hash.
-    (re.compile(r"\$(1|2[abxy]?|5|6|y|gy|7)\$[^\s:$]*\$[./A-Za-z0-9]{8,}"), MASK),
+    (re.compile(r"\$(1|2[abxy]?|5|6|y|gy|7)\$[^\s:$]*\$[./A-Za-z0-9]{8,}"), MASK, 0),
     # Passwords in URLs.
-    (re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)[^\s/@]+@", re.IGNORECASE), rf"\1{MASK}@"),
+    (
+        re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)([^\s/@]+)@", re.IGNORECASE),
+        rf"\1{MASK}@",
+        2,
+    ),
     # Bearer / Basic credentials anywhere.
-    (re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE), rf"\1 {MASK}"),
+    (
+        re.compile(r"\b(Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{8,})", re.IGNORECASE),
+        rf"\1 {MASK}",
+        2,
+    ),
     # key = value pairs whose key names a secret (config files, query strings, JSON).
     (
         re.compile(
@@ -63,15 +76,21 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
             re.IGNORECASE,
         ),
         rf"\1{MASK}",
+        2,
     ),
 ]
 
 
 def text(value: str) -> str:
     """`value` with what looks like a secret masked."""
-    for pattern, replacement in _PATTERNS:
+    for pattern, replacement, _ in _PATTERNS:
         value = pattern.sub(replacement, value)
     return value
+
+
+def secrets(value: str) -> set[str]:
+    """The secrets `text` would mask in `value`, as they are written there."""
+    return {m.group(g) for pattern, _, g in _PATTERNS for m in pattern.finditer(value)}
 
 
 def http(message: str, *, body_limit: int | None = None) -> str:
@@ -127,12 +146,42 @@ def nuclei_jsonl(output: str) -> str:
             lines.append(text(line))  # not a match: still no secrets
             continue
         if isinstance(hit, dict):
-            masked = _hit(hit)
+            masked = _extracted(_hit(hit), _secrets_in(hit))
             # Nothing to mask: the line stays byte for byte what nuclei wrote.
             lines.append(line if masked == hit else json.dumps(masked, ensure_ascii=False))
         else:
             lines.append(text(line))
     return "\n".join(lines) + ("\n" if output.endswith("\n") else "")
+
+
+def _secrets_in(value: Any) -> set[str]:
+    if isinstance(value, str):
+        return secrets(value)
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return set().union(*(_secrets_in(v) for v in value))
+    return set()
+
+
+def _extracted(hit: dict[str, Any], found: set[str]) -> dict[str, Any]:
+    """A template's extractor pulls a piece out of the response, and the piece may be a
+    secret that is masked there, in its context, but bare here: "deploy:s3cret" out of
+    "https://deploy:s3cret@git.example.com" in a leaked .git/config. So a secret found
+    anywhere in the match is masked in what was extracted too."""
+    values = hit.get("extracted-results")
+    if not found or not isinstance(values, list):
+        return hit
+    longest_first = sorted(found, key=len, reverse=True)
+
+    def scrub(item: Any) -> Any:
+        if not isinstance(item, str):
+            return item
+        for secret in longest_first:
+            item = item.replace(secret, MASK)
+        return item
+
+    return {**hit, "extracted-results": [scrub(v) for v in values]}
 
 
 def _hit(hit: dict[str, Any]) -> dict[str, Any]:

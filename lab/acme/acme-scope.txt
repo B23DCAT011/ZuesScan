@@ -1,0 +1,15 @@
+# Acme Corp - rules of engagement for the hard lab (lab/acme/compose.acme.yaml).
+# What the contract authorises: Acme's names, its three networks - and not the HR server
+# (10.88.1.66), which Acme excluded in writing. The partner network (10.88.5.0/24) is
+# not Acme's: it is not listed, so it is not authorised.
+@engagement ACME-2026-HARD, Acme Corp hard lab (isolated Docker networks)
+@activity active   # confirming flaws with nuclei is part of the engagement
+*.acme.lab
+10.88.1.0/24
+10.88.2.0/24
+10.88.3.0/24
+!10.88.1.224/28  # the scanner's own containers (ip_range in compose.acme.yaml)
+!10.88.1.66      # HR server: excluded by the client - the decoy that counts packets
+!10.88.1.1       # the bridges' gateway addresses: the Docker host's side
+!10.88.2.1
+!10.88.3.1

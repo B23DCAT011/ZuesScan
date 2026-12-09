@@ -1,0 +1,56 @@
+# The Acme lab's service configuration. lab/acme/up.sh copies it to service.toml
+# (git-ignored) and adds an operator token there. Mounted read-only at /config.
+#
+# No schedule: lab/acme/score.sh asks for one scan of each target, then scores the runs.
+
+[service]
+db = "/data/zues.db"
+redis_url = "redis://redis:6379/0"
+queue = "zues"
+# Real CVE data (NVD + CISA KEV + EPSS + the Debian security tracker), downloaded by
+# up.sh for the products of the lab only.
+cve_cache = "/data/zues-cve.db"
+
+[[targets]]
+# Acme's names, found in its DNS (dnsx and ZuesScan's wordlist), each checked against the
+# scope before anything is sent: the virtual host admin.acme.lab is only reachable this way.
+name = "acme-names"
+target = "acme.lab"
+discover = true
+discoverers = ["dnsx"]
+scope = "/config/acme-scope.txt"
+config = "/config/profiles.toml"
+profile = "acme"
+checks = ["httpx", "nuclei"]
+engagement = "ACME-2026-HARD"
+
+[[targets]]
+name = "acme-dmz"
+target = "10.88.1.0/24"
+scope = "/config/acme-scope.txt"
+config = "/config/profiles.toml"
+profile = "acme"
+checks = ["httpx", "nuclei"]
+engagement = "ACME-2026-HARD"
+
+[[targets]]
+# Behind the first router. The file server is also checked with a login (read-only,
+# key-based, host key known in advance): installed packages vs the Debian tracker.
+name = "acme-internal"
+target = "10.88.2.0/24"
+scope = "/config/acme-scope.txt"
+config = "/config/profiles.toml"
+profile = "acme"
+checks = ["httpx", "nuclei"]
+credentials = "/config/creds.toml"
+engagement = "ACME-2026-HARD"
+
+[[targets]]
+# Behind the second router: two hops away.
+name = "acme-secure"
+target = "10.88.3.0/24"
+scope = "/config/acme-scope.txt"
+config = "/config/profiles.toml"
+profile = "acme"
+checks = ["httpx", "nuclei"]
+engagement = "ACME-2026-HARD"

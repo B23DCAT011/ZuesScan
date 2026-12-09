@@ -279,29 +279,56 @@ class Orchestrator:
                 extra={"event": "cve.done"},
             )
 
-        # 4b. A check that saw the installed packages outranks a guess from a banner: a
-        #     tentative version match for a CVE it showed fixed on that host is withdrawn.
+        # 4b. A check that saw the installed packages outranks a guess from a banner. A
+        #     version match for a CVE it showed fixed on that host is withdrawn; one for
+        #     a CVE it found still open there is superseded by its finding, which names
+        #     the package and the fixed version: the same flaw is not reported twice.
         for asset in assets:
             fixed = cleared.get(asset.ip or "", set())
-            if not fixed:
+            reported = {
+                f.cve for f in asset.findings if f.cve and (f.rule_id or "").startswith("debian:")
+            }
+            if not fixed and not reported:
                 continue
-            kept = [
-                f
-                for f in asset.findings
-                if not (f.cve in fixed and f.confidence in (Confidence.TENTATIVE, Confidence.FIRM))
-                or (f.rule_id or "").startswith("debian:")
-            ]
-            if len(kept) < len(asset.findings):
-                notes.append(
-                    f"{asset.ip}: {len(asset.findings) - len(kept)} version-based finding(s) "
-                    "withdrawn: the installed packages carry the fix"
+            withdrawn = superseded = 0
+            kept = []
+            for f in asset.findings:
+                guess = not (f.rule_id or "").startswith("debian:") and f.confidence in (
+                    Confidence.TENTATIVE,
+                    Confidence.FIRM,
                 )
-                asset.findings = kept
+                if guess and f.cve in fixed:
+                    withdrawn += 1
+                elif guess and f.cve in reported:
+                    superseded += 1
+                else:
+                    kept.append(f)
+            if withdrawn:
+                notes.append(
+                    f"{asset.ip}: {withdrawn} version-based finding(s) withdrawn: the "
+                    "installed packages carry the fix"
+                )
+            if superseded:
+                notes.append(
+                    f"{asset.ip}: {superseded} version-based finding(s) replaced by what the "
+                    "installed packages show (the package and its fixed version)"
+                )
+            asset.findings = kept
 
         # 4c. A CVE inferred from a version only is tried with a check's own test for it
         #     (nuclei's template for that CVE), on that service: a match confirms it, a test
         #     that ran without matching is recorded on the finding (`tried`).
         self._verify(plan, assets, skipped, raw_outputs, notes)
+
+        # 4d. A check can name a CVE that no version led to: nuclei confirms Grafana's
+        #     CVE-2021-43798 where nmap saw no version. What is known about that CVE still
+        #     comes from the vulnerability database (its KEV date, EPSS and CVSS), as when
+        #     a version match is merged (see _merge_finding), not from the template's copies.
+        if self.cve_source is not None:
+            for asset in assets:
+                for finding in asset.findings:
+                    if finding.cve and finding.rule_id is not None:
+                        _curate(finding, self.cve_source.risk(finding.cve))
 
         # 5. Identify every finding the same way, whichever plugin or stage produced
         #    it: tie it to the merged asset, then fingerprint it. Done here, once,
@@ -523,6 +550,17 @@ def _version_only_cves(assets: list[Asset]) -> dict[tuple[str, int], set[str]]:
                 continue
             wanted.setdefault((asset.ip, f.service.port), set()).add(f.cve.upper())
     return wanted
+
+
+def _curate(finding: Finding, risk: dict[str, Any]) -> None:
+    """The vulnerability database's facts about a finding's CVE, where it has them."""
+    if risk.get("cvss_score") is not None:
+        finding.cvss_score = risk["cvss_score"]
+    finding.cvss_vector = risk.get("cvss_vector") or finding.cvss_vector
+    finding.cwe = tuple(risk.get("cwe") or ()) or finding.cwe
+    finding.kev_added = risk.get("kev_added") or finding.kev_added
+    if risk.get("epss") is not None:
+        finding.epss = risk["epss"]
 
 
 def _merge_finding(kept: Finding, other: Finding) -> None:

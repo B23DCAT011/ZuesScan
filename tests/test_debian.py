@@ -25,7 +25,7 @@ from zues_scan.plugins.ssh_packages import (
     SshPackagesPlugin,
     load_credentials,
 )
-from zues_scan.schema import Asset, Confidence, ScanTarget, Service
+from zues_scan.schema import Asset, Confidence, Finding, ScanTarget, Service, Severity
 from zues_scan.scope import Activity
 
 OS_RELEASE = (
@@ -323,6 +323,44 @@ def test_a_package_check_withdraws_the_banner_guess() -> None:
         [scanner], lab_scope(), cve_source=LocalCveSource(), resolver=lab_resolver
     )
     assert [f.cve for f in without.run("10.0.0.5").assets[0].findings] == ["CVE-2018-15473"]
+
+
+class OpenPackageCheck(PackageCheck):
+    """The installed OpenSSH still has CVE-2018-15473: its own finding, on the host."""
+
+    def check(self, plan: ScanTarget, assets: list[Asset]) -> Any:
+        from zues_scan.plugins.base import ScanResult
+
+        found = Finding(
+            asset="10.0.0.5",
+            ip="10.0.0.5",
+            title="CVE-2018-15473 in openssh 1:7.4p1-10+deb9u7",
+            severity=Severity.MEDIUM,
+            cve="CVE-2018-15473",
+            rule_id="debian:openssh",
+            confidence=Confidence.FIRM,
+        )
+        host = Asset(host="10.0.0.5", ip="10.0.0.5", findings=[found])
+        return ScanResult(assets=[host], cleared={"10.0.0.5": set()})
+
+
+def test_a_package_check_replaces_the_banner_guess_it_agrees_with() -> None:
+    banner = Service(port=22, name="ssh", product="OpenSSH", version="7.4p1 Debian 10+deb9u7")
+    scanner = FakePlugin([Asset(host="10.0.0.5", ip="10.0.0.5", services=[banner])])
+    orch = Orchestrator(
+        [scanner],
+        lab_scope(),
+        cve_source=LocalCveSource(),
+        resolver=lab_resolver,
+        checks=[OpenPackageCheck()],
+    )
+    run = orch.run("10.0.0.5")
+    # One finding for the flaw: the package's (firm, with the fixed version), not also
+    # the tentative guess from the banner on port 22.
+    assert [(f.cve, f.rule_id, f.confidence) for f in run.assets[0].findings] == [
+        ("CVE-2018-15473", "debian:openssh", Confidence.FIRM)
+    ]
+    assert any("1 version-based finding(s) replaced" in n for n in run.notes)
 
 
 # --- CLI -------------------------------------------------------------------------------------

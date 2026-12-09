@@ -1,0 +1,7 @@
+# The audit account of the Acme lab: a key made by the `keys` service of
+# compose.acme.yaml, with the file server's host key known in advance.
+[[ssh]]
+hosts = ["10.88.2.0/24"]
+user = "audit"
+key = "/keys/audit_ed25519"
+known_hosts = "/keys/known_hosts"
