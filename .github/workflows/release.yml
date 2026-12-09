@@ -130,13 +130,13 @@ jobs:
           # subfinder) whose Go runtime is outside this project's control. The findings are
           # reviewed in the Security tab; the base image digest and the tools are bumped.
           exit-code: "0"
-      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && hashFiles('trivy.sarif') != ''
         with:
           sarif_file: trivy.sarif
           category: trivy-image
       - if: env.PUBLISH == 'true'
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: sign the pushed image (keyless)
         if: env.PUBLISH == 'true'
         env:
