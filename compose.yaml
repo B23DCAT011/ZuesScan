@@ -89,6 +89,10 @@ services:
         fi
         chown 10001:10001 /secrets/redis.pass
         chmod 400 /secrets/redis.pass
+        # A restart finds the last start's file, owned by redis: in /tmp (sticky) the
+        # kernel's protected_regular refuses even root to open it, and Redis would never
+        # start again. A new file each time.
+        rm -f /tmp/auth.conf
         printf 'requirepass %s\n' "$$(cat /secrets/redis.pass)" > /tmp/auth.conf
         chown redis /tmp/auth.conf
         exec docker-entrypoint.sh redis-server /tmp/auth.conf --appendonly yes --save "300 1"

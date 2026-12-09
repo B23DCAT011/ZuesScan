@@ -17,6 +17,12 @@ section of a version as its release notes, so every tag needs one.
   (`LAB_ROUTES`), for a router behind a router. The first lab's defaults are unchanged.
 
 ### Fixed
+- Redis never started again after a restart (Docker Desktop's, the host's, or
+  `restart: unless-stopped` after a crash), and the whole service waited on it. Its start
+  script rewrote `/tmp/auth.conf`, which the last start had handed to the `redis` user, and
+  the kernel's `protected_regular` stops even root from opening another user's file in
+  `/tmp`. The script now writes a new file each time. CI's lab job restarts Redis and
+  requires it healthy again: every CI run starts fresh, which is how this was missed.
 - nuclei skipped about 260 of the pinned templates, Grafana's CVE-2021-43798 among them,
   with a warning only. Those templates read helper files (wordlists, payloads), and nuclei
   allows that only from its own templates directory, which was `$HOME/nuclei-templates`, not
