@@ -1,0 +1,6 @@
+# The Acme lab's scan profile: its targets are containers on this machine.
+[profiles.acme]
+base = "full"            # every port + traceroute: the odd ports are the point
+description = "all ports + traceroute, fast checks: the Acme lab only"
+check_rate = 300
+timeout = 1800

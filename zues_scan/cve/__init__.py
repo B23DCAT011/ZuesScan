@@ -10,7 +10,7 @@ seed by default). How a service is matched â€” CPE, version ranges, confidence â
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from zues_scan.cve.match import affected_range, identify, to_finding
 from zues_scan.cve.records import CveDataError, CveRecord, load_records
@@ -31,6 +31,11 @@ class CveSource(Protocol):
         """Return findings for `service` (empty list if none known)."""
         ...
 
+    def risk(self, cve: str) -> dict[str, Any]:
+        """CVSS / CWE / KEV / EPSS known for `cve`, as Finding fields (empty if unknown):
+        for a CVE that a check named itself, not found through a version."""
+        ...
+
 
 class LocalCveSource:
     """CVE source backed by a JSON data file, indexed by product in memory."""
@@ -42,7 +47,9 @@ class LocalCveSource:
         if self.path.resolve() != DEFAULT_SEED:
             self.name = f"local file {self.path.name}"
         self._by_product: dict[str, list[CveRecord]] = {}
+        self._by_id: dict[str, CveRecord] = {}
         for record in load_records(path):
+            self._by_id[record.id] = record
             for product in {a.cpe.product for a in record.affects}:
                 self._by_product.setdefault(product, []).append(record)
 
@@ -60,3 +67,15 @@ class LocalCveSource:
                     to_finding(service, asset_host, software, record, matched, self.name)
                 )
         return findings
+
+    def risk(self, cve: str) -> dict[str, Any]:
+        record = self._by_id.get(cve)
+        if record is None:
+            return {}
+        return {
+            "cvss_score": record.cvss_score,
+            "cvss_vector": record.cvss_vector,
+            "cwe": record.cwe,
+            "kev_added": record.kev_added,
+            "epss": record.epss,
+        }

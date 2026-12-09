@@ -6,6 +6,38 @@ section of a version as its release notes, so every tag needs one.
 
 ## [Unreleased]
 
+### Added
+- A hard lab with an answer key, "Acme Corp" (`lab/acme`): four isolated networks behind two
+  routers; flaws on odd ports and behind a virtual host only DNS discovery reveals, a lying
+  Apache banner, a Debian backport, decoys that log every packet, a database two routers
+  away. `lab/acme/score.sh` scans it and scores the runs against `lab/acme/expected.json`
+  (19 checks: hidden flaws, false-positive traps, scope safety, multi-tier network). A
+  weekly workflow (and by hand) runs it; README badge.
+- `lab/router/router.sh` takes several internal networks (`LAB_INTERNAL`) and static routes
+  (`LAB_ROUTES`), for a router behind a router. The first lab's defaults are unchanged.
+
+### Fixed
+- nuclei skipped about 260 of the pinned templates, Grafana's CVE-2021-43798 among them,
+  with a warning only. Those templates read helper files (wordlists, payloads), and nuclei
+  allows that only from its own templates directory, which was `$HOME/nuclei-templates`, not
+  the pinned ones. The plugin now sets `NUCLEI_TEMPLATES_DIR` to the pinned templates. It
+  does not use `-lfa`, which would let any template read any local file.
+- Evidence redaction: a secret cut out of its context by a template's extractor was kept
+  bare. For example, git-config pulls `user:password` out of a remote's URL: the password
+  was masked in the response but not in `extracted-results` or the finding's evidence.
+  Each secret found anywhere in a match is now masked in what was extracted too.
+- nuclei findings from templates that exercise the flaw are `confirmed`, not only CVE
+  templates. These are the templates tagged `vuln` and not tagged `detect`, `discovery`,
+  `tech` or `panel`: a database that ran a query without a password, a default login that
+  worked, a `.git/config` served to anyone. Product and panel detections stay `firm`.
+- The authenticated Debian check can find a CVE still open on a host. The version guess from
+  the banner for that CVE is now replaced by the package finding, so the flaw is not reported
+  twice (firm on the host, tentative on port 22), and the run says so.
+- A CVE that a check names directly now gets the vulnerability database's facts (KEV date,
+  EPSS, NVD's CVSS), even when no version led to it. Before, nuclei confirmed Grafana's
+  CVE-2021-43798 where nmap saw no version, and the finding kept only the template's copies:
+  no KEV date, so P2 instead of P1. CVE sources gain `risk(cve)`.
+
 ## [0.3.0] - 2026-12-09
 
 ZuesScan for the people who run it: one-click launchers for Windows, Linux and macOS (with a

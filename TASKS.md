@@ -345,3 +345,16 @@ Không làm lúc này: 2FA / MCP qua HTTP / email, tray cho Linux / macOS.
 - [x] `chore/dependabot` (G20) — PR hằng tháng cho action, digest image gốc, Redis.
 - [x] `chore/release-0.3.0` — `__version__` 0.3.0, CHANGELOG gộp phần Unreleased; tag `v0.3.0`
       chạy workflow Release.
+
+## Giai đoạn 9 — Lab khó có đáp án: "Acme Corp"
+
+Chủ dự án yêu cầu 2026-12-09: một lab khó để chứng minh tool — đủ bốn nhóm (lỗi bị giấu, bẫy báo
+nhầm, an toàn scope, mạng nhiều tầng), có đáp án + chấm điểm; chạy tay + CI hằng tuần, badge.
+
+- [x] `feat/lab-acme` — `lab/acme`: 4 mạng cách ly, 2 router (`router.sh` nhận nhiều mạng
+      + route tĩnh), DNS có wildcard, vhost admin chỉ qua SNI/Host, Grafana cổng 9000, banner
+      Apache giả, Debian SSH (quét có đăng nhập), PostgreSQL sau hai router, máy không mở cổng,
+      mồi nhử tcpdump. `expected.json` 19 mục, `score.py` / `score.sh`, workflow `lab-acme.yml`
+      (thứ Hai hằng tuần + bấm tay). Lần chấm đầu 12/19 tìm ra 5 lỗi thật của tool — đã sửa
+      (nuclei bỏ ~260 template, mật khẩu lọt qua extractor, `confirmed` chỉ cho template CVE,
+      CVE báo hai lần sau khi kiểm gói Debian, CVE nuclei nêu không có KEV/EPSS từ cache).

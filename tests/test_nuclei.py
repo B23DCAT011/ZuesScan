@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Any
 import pytest
 from conftest import FakePlugin, lab_resolver, lab_scope
 
-from zues_scan import cli
+from zues_scan import cli, priority
 from zues_scan.cve import LocalCveSource
 from zues_scan.orchestrator import Orchestrator, RunStatus
 from zues_scan.plugins.base import CheckPlugin, ScanError, ScanResult
@@ -90,6 +91,44 @@ def test_output_becomes_findings() -> None:
         "nuclei:phpmyadmin-panel",
     )
     assert "(matcher title)" in panel.evidence
+
+
+@pytest.mark.parametrize(
+    ("template", "tags", "expected"),
+    [
+        # It logged in without a password and ran a query: the flaw itself.
+        ("unauth-psql", ["network", "postgresql", "unauth", "misconfig", "vuln"], "confirmed"),
+        ("git-config", "config,git,exposure,vuln", "confirmed"),  # tags as a string too
+        ("postgres-default-logins", ["js", "default-login", "vuln"], "confirmed"),
+        # Found a product: something is there, not that it is flawed.
+        ("grafana-detect", ["panel", "grafana", "detect", "discovery"], "firm"),
+        ("some-panel", ["panel", "vuln"], "firm"),  # a detection tagged vuln stays firm
+        ("pgsql-default-db", ["postgresql", "authenticated", "enum", "discovery"], "firm"),
+        ("no-tags", None, "firm"),
+        ("CVE-2021-43798", None, "confirmed"),  # a CVE template, whatever its tags
+    ],
+)
+def test_confirmed_only_when_the_template_exercised_the_flaw(
+    template: str, tags: list[str] | str | None, expected: str
+) -> None:
+    hit = {
+        "template-id": template,
+        "info": {"name": template, "severity": "high", "tags": tags},
+        "matched-at": "10.0.0.9:5432",
+        "ip": "10.0.0.9",
+    }
+    (_, finding), *_ = NucleiPlugin.parse_jsonl(json.dumps(hit))
+    assert finding.confidence == expected
+
+
+def test_pinned_templates_are_nucleis_own_directory(tmp_path: Path) -> None:
+    # Else nuclei refuses the templates' helper files (wordlists, payloads) and drops
+    # those templates with a warning: Grafana's CVE-2021-43798 among them.
+    env = NucleiPlugin(templates="/opt/nuclei-templates")._env(str(tmp_path))
+    assert env is not None
+    assert env["NUCLEI_TEMPLATES_DIR"] == "/opt/nuclei-templates"
+    assert env["HOME"] == str(tmp_path)
+    assert NucleiPlugin()._env(str(tmp_path)) is None  # not pinned: the user's own setup
 
 
 def test_a_virtual_host_is_part_of_the_check_identity() -> None:
@@ -225,6 +264,27 @@ def test_checks_run_after_the_scan_and_win_over_version_matches() -> None:
     assert run.tool_versions["checker"] == "3.0"
     assert "checker: checked" in run.notes
     assert all(a.ip != "8.8.8.8" for a in run.assets)  # a check cannot add hosts
+
+
+def test_a_cve_a_check_names_gets_the_databases_facts_without_a_version() -> None:
+    # nmap saw a web server but no version (Grafana on port 9000 in the Acme lab): no
+    # version match to merge with. The CVE nuclei confirmed still gets its KEV date (and
+    # the rest) from the vulnerability database, so it ranks P1 like any exploited CVE.
+    bare = Service(port=8080, name="http")
+    scanner = FakePlugin([Asset(host="10.0.0.5", ip="10.0.0.5", services=[bare])])
+    orch = Orchestrator(
+        [scanner],
+        lab_scope("@activity active"),
+        cve_source=LocalCveSource(),
+        resolver=lab_resolver,
+        checks=[FakeCheck()],
+    )
+    (asset,) = orch.run("10.0.0.5").assets
+    (cve,) = [f for f in asset.findings if f.cve == "CVE-2021-41773"]
+    assert cve.rule_id == "nuclei:CVE-2021-41773"  # still the observed finding
+    assert cve.kev_added == "2021-11-03"  # from the database: the template has none
+    assert cve.epss == 0.94358  # the database has no EPSS for it: the template's stays
+    assert str(priority.priority(cve)) == "P1"
 
 
 def test_missing_check_tool_makes_the_run_partial() -> None:

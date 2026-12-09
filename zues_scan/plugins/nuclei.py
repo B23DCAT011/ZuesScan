@@ -440,14 +440,22 @@ class NucleiPlugin:
 
     def _env(self, home: str | None) -> dict[str, str] | None:
         """nuclei's environment: its own fresh home and configuration when templates are
-        pinned (nothing read from or left in the user's), else the caller's."""
-        if home is None:
+        pinned (nothing read from or left in the user's), else the caller's.
+
+        nuclei lets a template read its helper files (the wordlists and payloads under
+        helpers/) only from what it takes as its templates directory - else the template
+        does not load, with a warning only. Without NUCLEI_TEMPLATES_DIR that is
+        $HOME/nuclei-templates, not the pinned ones: some 260 templates were left out,
+        Grafana's CVE-2021-43798 among them. -lfa would allow any local file instead.
+        """
+        if home is None or self.templates is None:
             return None
         return {
             **os.environ,
             "HOME": home,
             "USERPROFILE": home,  # Windows
             "NUCLEI_CONFIG_DIR": str(Path(home, "config")),
+            "NUCLEI_TEMPLATES_DIR": str(self.templates),
         }
 
     def _run(
@@ -644,15 +652,35 @@ def _finding(hit: dict[str, Any], vhost: str | None) -> tuple[str, Finding] | No
         evidence=evidence,
         # The check name is the identity; a site on a shared address is its own target.
         rule_id=f"nuclei:{template}" + (f"@{vhost}" if vhost else ""),
-        # A CVE template sends the request that exposes the flaw and checks the answer;
-        # other templates mostly detect a product or an exposure.
-        confidence=Confidence.CONFIRMED if template.upper().startswith("CVE-") else Confidence.FIRM,
+        confidence=_confidence(template, info),
         cvss_score=_float(classification.get("cvss-score")),
         cvss_vector=classification.get("cvss-metrics") or None,
         cwe=tuple(str(c).upper() for c in classification.get("cwe-id") or [] if c),
         epss=_float(classification.get("epss-score")),
     )
     return ip, finding
+
+
+# Tags that mark a template as finding a product, not testing a flaw.
+_DETECTION_TAGS = frozenset({"detect", "discovery", "tech", "panel"})
+
+
+def _confidence(template: str, info: dict[str, Any]) -> Confidence:
+    """Confirmed when the template exercised the flaw itself, firm when it found a product.
+
+    A CVE template sends the request that exposes the flaw and checks the answer. So do
+    the others its authors tag "vuln": a default login that worked, a database that ran
+    a query without a password, a .git/config served to anyone. A template that only
+    detects a product, a panel or a technology shows something is there, not that it is
+    flawed: firm, even if it is also tagged "vuln".
+    """
+    if template.upper().startswith("CVE-"):
+        return Confidence.CONFIRMED
+    raw = info.get("tags") or []
+    tags = {t.strip().lower() for t in (raw.split(",") if isinstance(raw, str) else raw)}
+    if "vuln" in tags and not tags & _DETECTION_TAGS:
+        return Confidence.CONFIRMED
+    return Confidence.FIRM
 
 
 def _int(value: object) -> int | None:

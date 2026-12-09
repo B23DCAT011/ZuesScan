@@ -1,0 +1,9 @@
+; Reverse DNS (PTR) of the lab: ZuesScan shows these names next to an address, as the
+; address owner's word - never as a name to scan. Only the networks behind the routers:
+; for the DMZ, which the scanner joins, Docker's own DNS answers with container names.
+$ORIGIN 88.10.in-addr.arpa.
+$TTL 300
+@        IN SOA ns.acme.lab. hostmaster.acme.lab. ( 2026120901 3600 600 86400 300 )
+@        IN NS  ns.acme.lab.
+40.2     IN PTR files.acme.lab.
+20.3     IN PTR db01.secure.acme.lab.

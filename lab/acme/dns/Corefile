@@ -1,0 +1,12 @@
+# Acme Corp's DNS server: the authority for acme.lab and for the lab's reverse zones.
+# Anything else gets REFUSED: the lab has no way out, and needs none.
+acme.lab:53 {
+    file /etc/coredns/acme.lab.zone
+    log
+    errors
+}
+88.10.in-addr.arpa:53 {
+    file /etc/coredns/88.10.in-addr.arpa.zone
+    log
+    errors
+}

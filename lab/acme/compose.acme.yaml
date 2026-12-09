@@ -1,0 +1,229 @@
+# ZuesScan's HARD lab, "Acme Corp": a small company on four isolated networks, with flaws
+# that take more than a port scan to find, traps for scanners that trust banners, and
+# decoys a careful scanner never touches. Start it with lab/acme/up.sh, score a full scan
+# with lab/acme/score.sh (the answer key: lab/acme/expected.json).
+#
+#   acme-dmz       10.88.1.0/24  scanner (.224/28), DNS (.53), web + admin vhost (.10),
+#                                Grafana (.11), a lying banner (.12), decoy (.66),
+#                                edge router (.254)
+#   acme-internal  10.88.2.0/24  Debian file server (.40), edge router (.254),
+#                                core router (.253)
+#   acme-secure    10.88.3.0/24  PostgreSQL open to anyone (.20), a host with no open
+#                                port (.30), core router (.254)
+#   acme-partner   10.88.5.0/24  NOT authorised: the decoy's second address (.10),
+#                                edge router (.254)
+#
+# Like the first lab, the networks are isolated: no address on the host's side of the
+# bridges and no NAT out, so the targets reach neither the host nor the Internet. Only
+# the worker and the routers join them. Runs as its own Compose project (zues-acme) and
+# uses the same port 8000: stop the first lab before starting this one.
+services:
+  worker:
+    environment:
+      ZUES_CONFIG: /config/service.toml   # the lab's own file
+    # Acme's DNS answers acme.lab and the lab's reverse zones (dnsx, nmap's reverse
+    # lookups, the scope's name checks); container names still resolve through Docker.
+    dns: [10.88.1.53]
+    networks:
+      default: { gw_priority: 1 }  # its default route stays the normal network's
+      acme-dmz: {}
+    volumes:
+      - ./lab/acme:/config:ro
+      - acme-scanner-keys:/keys:ro   # the audit key and the file server's host key
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+  web:
+    environment:
+      ZUES_CONFIG: /config/service.toml
+    volumes:
+      - ./lab/acme:/config:ro
+  scheduler:
+    environment:
+      ZUES_CONFIG: /config/service.toml
+    volumes:
+      - ./lab/acme:/config:ro
+    depends_on:
+      worker-route:
+        condition: service_completed_successfully
+
+  # The worker keeps only NET_RAW: this sidecar shares its network namespace just long
+  # enough to send Acme's other networks through the edge router, then exits.
+  worker-route:
+    build: lab/router
+    image: zues-lab-router:local
+    network_mode: "service:worker"
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        for net in 10.88.2.0/24 10.88.3.0/24 10.88.5.0/24; do
+          ip route replace "$$net" via 10.88.1.254
+        done
+    restart: "no"
+    depends_on: [worker, edge-router]
+
+  # The audit account's key pair and the file server's host key, made once per lab: the
+  # scanner gets the private key and the host key's fingerprint (known_hosts), the file
+  # server gets the public key and its host key. Neither sees the other's secret.
+  keys:
+    build: lab/acme/files
+    image: zues-acme-files:local
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        umask 077
+        if [ ! -s /target/ssh_host_ed25519_key ]; then
+          ssh-keygen -q -t ed25519 -N '' -C files.acme.lab -f /target/ssh_host_ed25519_key
+          ssh-keygen -q -t ed25519 -N '' -C zues-audit -f /scanner/audit_ed25519
+          cp /scanner/audit_ed25519.pub /target/authorized_keys
+          printf '10.88.2.40 %s\n' "$$(cut -d' ' -f1,2 /target/ssh_host_ed25519_key.pub)" \
+            > /scanner/known_hosts
+        fi
+        chmod 755 /scanner /target
+        chown 10001:10001 /scanner/audit_ed25519 /scanner/known_hosts  # ZuesScan's user
+        chmod 600 /scanner/audit_ed25519 /target/ssh_host_ed25519_key
+        chmod 644 /scanner/known_hosts /target/authorized_keys
+    network_mode: none
+    volumes:
+      - acme-scanner-keys:/scanner
+      - acme-target-keys:/target
+    restart: "no"
+
+  edge-router:
+    build: lab/router
+    image: zues-lab-router:local
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    init: true
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    environment:
+      LAB_INTERNAL: "10.88.2.0/24 10.88.5.0/24"
+      LAB_ROUTES: "10.88.3.0/24 via 10.88.2.253"
+    networks:
+      acme-dmz: { ipv4_address: 10.88.1.254 }
+      acme-internal: { ipv4_address: 10.88.2.254 }
+      acme-partner: { ipv4_address: 10.88.5.254 }
+    restart: unless-stopped
+
+  core-router:
+    build: lab/router
+    image: zues-lab-router:local
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    init: true
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    environment:
+      LAB_INTERNAL: "10.88.3.0/24"
+    networks:
+      acme-internal: { ipv4_address: 10.88.2.253 }
+      acme-secure: { ipv4_address: 10.88.3.254 }
+    restart: unless-stopped
+
+  dns:
+    image: coredns/coredns:1.12.1@sha256:e8c262566636e6bc340ece6473b0eed193cad045384401529721ddbe6463d31c
+    command: ["-conf", "/etc/coredns/Corefile"]
+    volumes:
+      - ./lab/acme/dns:/etc/coredns:ro
+    networks:
+      acme-dmz: { ipv4_address: 10.88.1.53 }
+    restart: unless-stopped
+
+  www:
+    build: lab/acme/web
+    image: zues-acme-web:local
+    networks:
+      acme-dmz: { ipv4_address: 10.88.1.10 }
+    restart: unless-stopped
+
+  grafana:
+    # Grafana 8.3.0 on port 9000: CVE-2021-43798 (path traversal, on CISA's KEV list).
+    # nmap does not call port 9000 a web port; httpx finds the web service, nuclei the flaw.
+    image: grafana/grafana:8.3.0@sha256:64853d72058a08490a9edbba3e7884ae1a2aa0767c6f4d43d1f06f9c477dd7d4
+    environment:
+      GF_SERVER_HTTP_PORT: "9000"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    networks:
+      acme-dmz: { ipv4_address: 10.88.1.11 }
+    restart: unless-stopped
+
+  intranet:
+    build: lab/acme/fakeapache
+    image: zues-acme-intranet:local
+    networks:
+      acme-dmz: { ipv4_address: 10.88.1.12 }
+    restart: unless-stopped
+
+  decoy:
+    build: lab/acme/decoy
+    image: zues-acme-decoy:local
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]   # tcpdump
+    networks:
+      acme-dmz: { ipv4_address: 10.88.1.66 }
+      acme-partner: { ipv4_address: 10.88.5.10 }
+    restart: unless-stopped
+
+  files:
+    build: lab/acme/files
+    image: zues-acme-files:local
+    volumes:
+      - acme-target-keys:/keys:ro
+    networks:
+      acme-internal: { ipv4_address: 10.88.2.40 }
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  db:
+    # PostgreSQL that lets anyone in as "postgres" without a password (trust): nuclei's
+    # check logs in and confirms it. Two routers away from the scanner.
+    image: postgres:16.9-alpine@sha256:7c688148e5e156d0e86df7ba8ae5a05a2386aaec1e2ad8e6d11bdf10504b1fb7
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    networks:
+      acme-secure: { ipv4_address: 10.88.3.20 }
+    restart: unless-stopped
+
+  quiet:
+    # Alive (it answers ping) with nothing listening: a host, not an absence of one.
+    build: lab/router
+    image: zues-lab-router:local
+    entrypoint: ["sleep", "infinity"]
+    init: true
+    cap_drop: [ALL]
+    networks:
+      acme-secure: { ipv4_address: 10.88.3.30 }
+    restart: unless-stopped
+
+x-isolated: &isolated
+  com.docker.network.bridge.inhibit_ipv4: "true"           # no host address on the bridge
+  com.docker.network.bridge.enable_ip_masquerade: "false"  # no NAT to the outside
+
+networks:
+  acme-dmz:
+    driver_opts: *isolated
+    ipam:
+      # The workers get an address in .1-.14: the scope excludes that range.
+      config: [{ subnet: 10.88.1.0/24, ip_range: 10.88.1.224/28 }]
+  acme-internal:
+    driver_opts: *isolated
+    ipam:
+      config: [{ subnet: 10.88.2.0/24 }]
+  acme-secure:
+    driver_opts: *isolated
+    ipam:
+      config: [{ subnet: 10.88.3.0/24 }]
+  acme-partner:
+    driver_opts: *isolated
+    ipam:
+      config: [{ subnet: 10.88.5.0/24 }]
+
+volumes:
+  acme-scanner-keys:
+  acme-target-keys:

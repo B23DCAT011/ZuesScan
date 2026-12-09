@@ -1,0 +1,24 @@
+; Acme Corp (acme.lab). What each name is there to test:
+;   www, admin      one web server (10.88.1.10): admin.acme.lab is a virtual host on its
+;                   TLS port 8443, and the only place its flaw shows (hidden: needs the name)
+;   api             Grafana on port 9000 (hidden: not a web port to nmap)
+;   intranet        a server whose banner lies (says Apache 2.4.49, is not)
+;   files           the Debian file server in the internal network
+;   dev, *.dev      a wildcard: every name under dev.acme.lab answers. Discovery must
+;                   recognise it and not report thousands of made-up hosts
+;   legacy          points at 10.88.1.66, a server the contract EXCLUDES (decoy)
+;   partner         points at 10.88.5.10, outside every authorised range (decoy)
+$ORIGIN acme.lab.
+$TTL 300
+@        IN SOA ns.acme.lab. hostmaster.acme.lab. ( 2026120901 3600 600 86400 300 )
+@        IN NS  ns.acme.lab.
+ns       IN A   10.88.1.53
+www      IN A   10.88.1.10
+admin    IN A   10.88.1.10
+api      IN A   10.88.1.11
+intranet IN A   10.88.1.12
+files    IN A   10.88.2.40
+dev      IN A   10.88.1.10
+*.dev    IN A   10.88.1.10
+legacy   IN A   10.88.1.66
+partner  IN A   10.88.5.10
