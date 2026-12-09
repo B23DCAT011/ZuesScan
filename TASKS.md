@@ -358,3 +358,7 @@ nhầm, an toàn scope, mạng nhiều tầng), có đáp án + chấm điểm; 
       (thứ Hai hằng tuần + bấm tay). Lần chấm đầu 12/19 tìm ra 5 lỗi thật của tool — đã sửa
       (nuclei bỏ ~260 template, mật khẩu lọt qua extractor, `confirmed` chỉ cho template CVE,
       CVE báo hai lần sau khi kiểm gói Debian, CVE nuclei nêu không có KEV/EPSS từ cache).
+- [x] `fix/redis-restart` — tìm ra khi chạy lại lab đầu: Redis **không khởi động lại được**
+      sau một lần restart (`/tmp/auth.conf` của lần trước thuộc user redis; `protected_regular`
+      của kernel chặn cả root mở nó trong `/tmp`) → cả dịch vụ đứng sau khi khởi động lại
+      Docker / máy. Sửa: ghi file mới mỗi lần. CI (job lab) giờ restart Redis và đòi healthy.
