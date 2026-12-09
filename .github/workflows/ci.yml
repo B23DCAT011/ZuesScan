@@ -199,6 +199,19 @@ jobs:
           if docker compose -p zues-lab exec -T apache bash -c "$probe"; then
             echo "a lab target reached the Internet"; exit 1
           fi
+      # A restart (Docker's, the host's) must not leave the queue down: the first start
+      # alone, which every CI run does, once hid a Redis that never started again.
+      - name: Redis starts again after a restart
+        run: |
+          docker compose -p zues-lab restart redis
+          redis="$(docker compose -p zues-lab ps -q redis)"
+          for _ in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' "$redis")" = healthy ] && exit 0
+            sleep 2
+          done
+          docker compose -p zues-lab logs --tail 20 redis
+          echo "::error title=lab::Redis did not start again after a restart"
+          exit 1
       # When a check above fails, show why without anyone re-running the lab: the demo's
       # findings and finding details, the runs and the worker's last log lines (no secret
       # in them: the admin token went to /dev/null in lab/up.sh).
