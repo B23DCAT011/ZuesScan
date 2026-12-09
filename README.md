@@ -1,6 +1,7 @@
 # ZuesScan
 
 [![CI](https://github.com/B23DCAT011/ZuesScan/actions/workflows/ci.yml/badge.svg)](https://github.com/B23DCAT011/ZuesScan/actions/workflows/ci.yml)
+[![Acme lab score](https://github.com/B23DCAT011/ZuesScan/actions/workflows/lab-acme.yml/badge.svg)](https://github.com/B23DCAT011/ZuesScan/actions/workflows/lab-acme.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -33,6 +34,13 @@ sh lab/down.sh    # remove the lab and its database
 On the lab, nuclei **confirms** CVE-2021-41773 (Apache path traversal, KEV → P1), Terrapin on
 OpenSSH, and Log4Shell through an out-of-band DNS callback to the lab's own interactsh server.
 CI runs this whole chain on every push.
+
+**A harder test, with an answer key**: `sh lab/acme/up.sh` then `sh lab/acme/score.sh` scans
+"Acme Corp" (four isolated networks, two routers) and scores the result against
+`lab/acme/expected.json`, 19 checks. Flaws on odd ports and behind a virtual host only DNS
+reveals, a lying Apache banner and a Debian backport that must *not* be confirmed, decoys
+that log every packet and must see none, a database two routers away. CI runs it weekly;
+the badge above is green only with a full score.
 
 One-click launchers: on Windows double-click `launcher\windows\install-shortcuts.cmd` once;
 on Linux and macOS run `sh launcher/unix/install.sh` once (an app-menu entry, or

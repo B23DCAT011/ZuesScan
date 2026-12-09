@@ -461,6 +461,16 @@ Rà soát lần đầu: 2026-10-28 (trên `main` sau PR #6).
       app Log4Shell → CVE-2021-44228 `confirmed`. Còn lại: httpx phải chạy trước nuclei (không
       tự thêm); danh sách "không phải web" là danh sách tay; nmap nhận sai một dịch vụ thành
       `ssh` / `mysql`… thì vẫn bỏ qua.
+    - ✅ **Lab khó "Acme" (`feat/lab-acme`) tìm ra năm lỗi thật**, đã sửa: (1) nuclei chỉ cho
+      template đọc file phụ (`helpers/`) trong thư mục templates *của nó* (`$HOME/...`), nên
+      ~260 template ghim âm thầm không chạy — trong đó CVE-2021-43798 của Grafana; giờ đặt
+      `NUCLEI_TEMPLATES_DIR`. (2) extractor của template cắt `user:mật-khẩu` ra khỏi URL đã che
+      → mật khẩu nằm trần trong bằng chứng; giờ bí mật thấy ở đâu trong match cũng bị che trong
+      phần extractor. (3) chỉ template CVE được `confirmed`; giờ cả template có tag `vuln` (không
+      phải tag nhận diện). (4) CVE còn mở theo gói Debian bị báo hai lần (gói + banner). (5) CVE do nuclei nêu
+      mà không có phiên bản để khớp thì không được tra cache: thiếu KEV → P2 thay vì P1. Còn
+      lại: tag `vuln` là nhãn do tác giả template đặt — một template gắn sai tag thì mức tin
+      cậy sai theo; lab chấm bằng một lần quét (không đo độ ổn định qua nhiều lần).
     - ✅ Bằng chứng của nuclei được che trước khi lưu (`feat/evidence-redaction`,
       `zues_scan/redact.py`): header đăng nhập / phiên, mẫu bí mật (mật khẩu, JWT, khoá AWS, PEM,
       hash shadow, mật khẩu trong URL), thân response cắt còn 2 KB. Còn lại: che theo mẫu là cố

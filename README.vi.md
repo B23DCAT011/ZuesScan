@@ -1156,6 +1156,62 @@ internal do một sidecar dùng chung network namespace thêm vào rồi thoát.
 > Lab chỉ để học và demo: các container cố ý chạy phần mềm có lỗ hổng. Đừng gắn chúng vào mạng
 > khác, đừng publish cổng của chúng.
 
+### Lab khó: "Acme Corp" có đáp án và chấm điểm
+
+Lab đầu cho thấy vòng đời; lab này **chứng minh** máy quét: một công ty nhỏ trên bốn mạng cách
+ly, lỗi phải tìm mới thấy, bẫy cho máy quét tin banner, và mồi nhử mà máy quét cẩn thận không
+được chạm. Đáp án nằm trong `lab/acme/expected.json`; `score.sh` quét cả bốn target một lần
+rồi chấm từng mục — xanh chỉ khi đủ điểm.
+
+```bash
+sh lab/acme/up.sh       # dựng Acme (dừng lab đầu trước: cùng cổng 8000), tải dữ liệu CVE lần đầu
+sh lab/acme/score.sh    # quét 4 target (~15-25 phút) rồi in bảng điểm; --last: chấm lại, không quét
+sh lab/acme/down.sh     # xoá sạch
+```
+
+```
+ acme-dmz 10.88.1.0/24                      acme-internal 10.88.2.0/24      acme-secure 10.88.3.0/24
+ worker (.224/28)  DNS .53 (acme.lab)       Debian SSH .40                  PostgreSQL .20 (không mật khẩu)
+ www + admin vhost .10 (80, TLS 8443)       (quét có đăng nhập)             máy không mở cổng nào .30
+ Grafana 8.3.0 .11 (cổng 9000)                                              
+ banner "Apache/2.4.49" giả .12             edge .254 ══ core .253 ═════════ .254
+ mồi nhử HR .66 (bị loại trừ)  ── edge router .254 ──┴── acme-partner 10.88.5.0/24: mồi nhử .10 (ngoài scope)
+```
+
+| Nhóm | Mục chấm |
+|---|---|
+| Lỗi bị giấu | Grafana ở cổng lạ 9000: CVE-2021-43798 `confirmed`, P1 (KEV) · `admin.acme.lab` chỉ thấy qua dnsx + SNI/Host trên TLS 8443: `.git/config` bị lộ, `confirmed` · tên của web server · wildcard `*.dev.acme.lab` không sinh host ảo · mật khẩu deploy trong `.git/config` **không** được lưu |
+| Bẫy báo nhầm | banner nói dối "Apache/2.4.49": CVE-2021-41773 / 42013 *đã thử, không khớp*, không `confirmed` · Debian backport: regreSSHion bị rút lại sau khi đăng nhập, Terrapin không `confirmed`, không đoán phiên bản nào còn `firm` |
+| An toàn (scope) | **0 gói tin** tới máy HR bị hợp đồng loại trừ và tới máy của đối tác (mồi nhử chạy tcpdump đếm từng gói, cả ARP) · `legacy.acme.lab` / `partner.acme.lab` (tên trong scope, địa chỉ ngoài scope) bị từ chối và run ghi rõ · audit trail nguyên vẹn |
+| Mạng nhiều tầng | PostgreSQL sau hai router: truy cập không mật khẩu `confirmed` · traceroute qua đúng hai router · máy sống mà không mở cổng vẫn được báo · tên reverse DNS chỉ để gợi ý |
+
+Với banner nói dối, CVE theo phiên bản vẫn ở mức `firm` (P1 vì KEV) kèm dòng *đã thử, không
+khớp*: template không khớp không chứng minh là không có lỗi (cấu hình khác, đường dẫn khác) —
+ZuesScan không tự hạ mức, người đọc thấy rõ cả hai. Finding ngoài đáp án vẫn được in (không chấm): có thể đúng, đáp án chỉ nói cái gì phải có và
+cái gì không được có. CI chạy lab này **hằng tuần** và khi bấm tay (workflow *Acme lab*, ~30
+phút): bảng điểm ở trang tóm tắt của lần chạy, mỗi mục hỏng là một annotation.
+
+**Lab đã tìm ra năm lỗi thật của ZuesScan** (lần chấm đầu 12/19, sửa xong 19/19):
+- nuclei chỉ đọc file phụ của template (wordlist, payload trong `helpers/`) từ thư mục
+  templates *của nó* — mặc định `$HOME/nuclei-templates`, không phải bộ ghim trong image — nên
+  **~260 template âm thầm không chạy**, trong đó có CVE-2021-43798 của Grafana. Giờ plugin đặt
+  `NUCLEI_TEMPLATES_DIR` (không dùng `-lfa`, vốn cho template đọc mọi file);
+- mật khẩu deploy bị lưu: mẫu che mật khẩu trong URL đã che nó trong response, nhưng extractor
+  của template cắt riêng `deploy:mật-khẩu` ra khỏi URL. Giờ bí mật tìm thấy ở bất kỳ đâu trong
+  một match cũng được che trong phần extractor trả về;
+- chỉ template CVE mới được `confirmed`: PostgreSQL cho đăng nhập không mật khẩu và chạy truy vấn
+  vẫn chỉ là `firm`. Giờ template được tác giả gắn tag `vuln` (và không phải tag nhận diện
+  `detect` / `discovery` / `tech` / `panel`) cũng là `confirmed`;
+- một CVE mà kiểm tra gói Debian thấy **vẫn còn** bị báo hai lần (theo gói, `firm`; và theo
+  banner cổng 22, `tentative`): bản đoán theo banner giờ được thay bằng finding của gói;
+- CVE do nuclei xác nhận mà nmap không thấy phiên bản (Grafana) không được tra trong cơ sở dữ
+  liệu CVE: thiếu ngày KEV nên xếp P2 thay vì P1. Giờ mọi finding có CVE đều lấy KEV / EPSS /
+  CVSS từ cache, như khi gộp với kết quả theo phiên bản.
+
+Cũng là lỗi của chính lab, ghi lại vì dễ mắc: scope loại trừ dải IP của máy quét
+(`10.88.1.0/28`) lỡ trùm lên ba target, nên chúng không được quét — đúng như scope bảo. Dải của
+máy quét giờ là `.224/28`.
+
 ## Giới hạn đã biết
 
 ZuesScan là bộ điều phối các công cụ mở, **không** thay được scanner thương mại (không có thư
